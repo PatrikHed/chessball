@@ -5,11 +5,11 @@ import { Figure } from "./Token.ts"
 
 const rules: ReadonlyArray<readonly [title: string, text: string]> = [
   ["Score more goals", "The match lasts ninety minutes, and every turn uses some of them. Get the ball into the three squares behind the other King."],
-  ["Five orders a turn", "A run, a kick or a tackle is one order. Each piece can run once and play once, in either order, so a piece can run into space, receive and shoot."],
+  ["Five orders a turn", "A run, a kick or a tackle is one order. Each piece can run once and kick once, in either order, so a piece can run into space, receive and shoot."],
   ["Run like a chess piece", "Pieces run in their chess pattern and stop at whoever is in the way. Only the Knight leaps. Running with the ball is one square shorter."],
   ["Pass short, or pass your way", "Everyone can pass two squares in any direction. Long balls and shots follow the piece's own lines. You can't pass back to your King."],
   ["Guard squares", "A piece guards the squares it captures on. It tackles there, and it may cut out any pass that crosses them."],
-  ["One tackle a turn", "A tackle always wins the ball, so end your turn out of their reach. Whoever loses it is on the grass until after their next turn."],
+  ["One tackle a turn", "A tackle always wins the ball, and the piece that wins it can pass or shoot straight away. Whoever loses it is on the grass until after their next turn."],
   ["Promotion", "A Pawn that reaches the far line becomes a Queen for the rest of the match."]
 ]
 

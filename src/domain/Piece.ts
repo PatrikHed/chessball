@@ -27,9 +27,9 @@ export const Piece = Schema.Struct({
   kind: Kind,
   stats: Stats,
   tile: Tile,
-  /** Each piece runs once and plays once a turn, in either order. */
+  /** Each piece runs once and kicks once a turn, in either order. */
   ran: Schema.Boolean,
-  /** Kicked or tackled this turn. */
+  /** Passed or shot this turn. */
   played: Schema.Boolean,
   /** Tackled: on the grass, guarding nothing, until this turn number. */
   downUntil: Schema.Number

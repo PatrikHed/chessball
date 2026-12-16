@@ -264,6 +264,21 @@ describe("tackling", () => {
     expect(canPlay(later, pieceById(later, "queen")!)).toBe(true)
   })
 
+  test("the winner can run and then pass or shoot in the same turn", () => {
+    const high = board([
+      ["rook", "Ivory", "Rook", at(11, 5)],
+      ["queen", "Ebony", "Queen", at(12, 5)],
+      ["mate", "Ivory", "Pawn", at(11, 7)]
+    ], "queen")
+    const won = play(high, Step.Tackle({ id: "rook" }), never).match
+    expect(won.orders).toBe(high.orders - 1)
+    const passed = play(won, Step.Pass({ id: "rook", to: at(11, 7) }), never).match
+    expect(carrierOf(passed)?.id).toBe("mate")
+    const moved = play(won, Step.Move({ id: "rook", to: at(11, 4) }), never).match
+    const shot = play(moved, Step.Shoot({ id: "rook", target: at(15, 4) }), (chance) => chance > 60)
+    expect(shot.match.status).toEqual(Status.Scored({ side: "Ivory", by: "rook" }))
+  })
+
   test("there is one tackle a turn", () => {
     const two = board([
       ["rook", "Ivory", "Rook", at(5, 4)],

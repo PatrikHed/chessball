@@ -5,6 +5,8 @@ import { Effect, type Scope } from "effect"
 import { carrierOf, pieceById, Step } from "../src/domain/Rules.ts"
 import { GameNoDeps } from "../src/game/Game.ts"
 import { GameMessage, type Opponent } from "../src/game/GameDef.ts"
+import { selectedPiece } from "../src/game/state.ts"
+import { targetsFor } from "../src/game/targets.ts"
 import { ChooseRivalOrder } from "../src/game/RivalPlayer.ts"
 
 const click = (x: number, y: number) => GameMessage.ClickedTile({ tile: { x, y } })
@@ -65,6 +67,10 @@ test("a tackle is certain, so it takes one tap and can be undone", () =>
       .send(click(7, 5))
     expect(carrierOf(story.model.match)?.id).toBe("Ebony/knight-l")
     expect(story.model.headline).not.toBeNull()
+    // It stays selected, with its passes on offer.
+    expect(story.model.selected).toBe("Ebony/knight-l")
+    expect([...targetsFor(story.model.match, selectedPiece(story.model)!, "Run").values()]
+      .some(({ kind }) => kind === "pass")).toBe(true)
     story.send(GameMessage.RequestedUndo())
     expect(carrierOf(story.model.match)?.id).toBe("Ivory/striker")
   })))

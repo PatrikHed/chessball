@@ -587,8 +587,9 @@ export const play = (match: Match, step: Step, dice: Dice): Played => {
       const carrier = tackleTarget(match, piece)
       if (match.tackled || carrier === undefined) throw new IllegalStep("Nobody to tackle")
       events.push(MatchEvent.Tackled({ by: piece.id, on: carrier.id }))
-      const won = give(knockDown({ ...match, tackled: true }, carrier.id), piece.id)
-      return done(spend(won, piece.id, "played"))
+      // It costs an order, and leaves the winner free to kick the ball.
+      const won = { ...match, tackled: true, orders: match.orders - 1 }
+      return done(give(knockDown(won, carrier.id), piece.id))
     }
 
     case "EndTurn":

@@ -21,7 +21,7 @@ bun run dev
 - **Score more goals in ninety minutes.** Every turn uses some of the clock. The
   goal is the three squares behind the other King.
 - **Five orders a turn.** A run, a kick or a tackle is one order. Each piece can
-  run once and play once, in either order.
+  run once and kick once, in either order.
 - **Run like a chess piece.** Only the Knight leaps. Running with the ball is
   one square shorter.
 - **Pass two squares in any direction,** or further along the piece's own lines.
@@ -29,8 +29,9 @@ bun run dev
   your King.
 - **Pieces guard the squares they capture on.** They tackle there, and may cut
   out passes that cross them.
-- **One tackle a turn, and it always wins the ball.** Whoever loses it is out of
-  the game until after their next turn.
+- **One tackle a turn, and it always wins the ball.** The piece that wins it can
+  pass or shoot straight away. Whoever loses it is out of the game until after
+  their next turn.
 - **A Pawn that reaches the far line** becomes a Queen for the rest of the match.
 
 The same rules, with a chart for every piece, are under "How to play" in the game.

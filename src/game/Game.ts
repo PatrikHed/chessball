@@ -1,0 +1,194 @@
+import { Component, Head } from "@effect/ui"
+import { HtmlCommand, HtmlSubscription } from "@effect/ui/html"
+import { Layer } from "effect"
+import { HEIGHT, sameTile, WIDTH } from "../domain/Board.ts"
+import { Step } from "../domain/Rules.ts"
+import {
+  type Direction,
+  GameDef,
+  GameEvents,
+  GameMessage,
+  PitchRef
+} from "./GameDef.ts"
+import { ChooseRivalOrder, RivalPlayer } from "./RivalPlayer.ts"
+import {
+  advance,
+  isRivalTurn,
+  pieceAt,
+  readyPieces,
+  rivalPause,
+  selectedPiece,
+  startGame,
+  targetAt,
+  undo
+} from "./state.ts"
+import { effectiveAim } from "./targets.ts"
+import { controls, scoreboard } from "./views/Bars.ts"
+import { panel } from "./views/Panel.ts"
+import { pitch } from "./views/Pitch.ts"
+import { rulebook } from "./views/Rulebook.ts"
+
+const offsets: Record<Direction, readonly [dx: number, dy: number]> = {
+  Up: [0, -1],
+  Down: [0, 1],
+  Left: [-1, 0],
+  Right: [1, 0]
+}
+
+const clamp = (value: number, low: number, high: number): number =>
+  Math.min(high, Math.max(low, value))
+
+const focusPitch = HtmlCommand.focus(
+  PitchRef,
+  () => GameMessage.CompletedFocusPitch(),
+  { preventScroll: true }
+)
+
+/** Asks the computer for its next order, when the next order is its to give. */
+const askRival = GameDef.update(($) => {
+  const { opponent } = $.props
+  return opponent !== "Friend" && isRivalTurn($.model, opponent)
+    ? $.run(
+      ChooseRivalOrder.make({
+        match: $.model.match,
+        level: opponent,
+        pause: rivalPause($.model)
+      })
+    )
+    : $.model
+})
+
+const playing = (step: Step) =>
+  GameDef.update(($) =>
+    $.combine(($) => $.set(advance($.model, step)), askRival)
+  )
+
+/**
+ * The player's choice of a square, from a click, a tap or Enter. It plays what
+ * the selected piece can do there, or else selects the piece on it.
+ */
+const chooseTile = GameDef.update("ClickedTile", ($, { tile }) => {
+  const { cursor, match, selected } = $.model
+  if (
+    isRivalTurn($.model, $.props.opponent) || match.status._tag !== "Playing"
+  ) return $.evolve({ cursor: tile })
+
+  const target = targetAt($.model, tile)
+  if (target !== undefined) {
+    // A tap has no hover before it, so the first one on a risky square shows
+    // the odds and the second one takes them.
+    const seen = cursor !== null && sameTile(cursor, tile)
+    return target.chance === 100 || seen
+      ? $.combine(playing(target.step))
+      : $.evolve({ cursor: tile })
+  }
+  const piece = pieceAt($.model, tile)
+  const ready = piece !== undefined && piece.id !== selected &&
+    readyPieces($.model).some(({ id }) => id === piece.id)
+  return $.evolve({
+    cursor: tile,
+    selected: ready ? piece.id : null,
+    aim: "Run"
+  })
+})
+
+/** The game without its rival, so that a test can provide a scripted one. */
+export const GameNoDeps = GameDef.make({
+  init: ($) => $.set(startGame($.props)).run(focusPitch),
+
+  update: {
+    HoveredTile: ($, { tile }) => $.evolve({ cursor: tile }),
+    LeftPitch: ($) => $.evolve({ cursor: null }),
+    ClickedTile: chooseTile,
+    PressedArrow: ($, { direction }) => {
+      const [dx, dy] = offsets[direction]
+      const from = $.model.cursor ?? selectedPiece($.model)?.tile ??
+        { x: Math.floor(WIDTH / 2), y: Math.floor(HEIGHT / 2) }
+      return $.evolve({
+        cursor: {
+          x: clamp(from.x + dx, -1, WIDTH),
+          y: clamp(from.y + dy, 0, HEIGHT - 1)
+        }
+      })
+    },
+    PressedEscape: ($) => $.evolve({ selected: null, aim: "Run" }),
+    RequestedNextPiece: ($) => {
+      if (isRivalTurn($.model, $.props.opponent)) return $.model
+      const ready = readyPieces($.model)
+      const current = ready.findIndex(({ id }) => id === $.model.selected)
+      const next = ready[(current + 1) % ready.length]
+      return next === undefined
+        ? $.model
+        : $.evolve({ selected: next.id, cursor: next.tile, aim: "Run" })
+          .run(focusPitch)
+    },
+    PickedAim: ($, { aim }) => $.evolve({ aim }),
+    RequestedAimSwap: ($) => {
+      const piece = selectedPiece($.model)
+      return piece === undefined ? $.model : $.evolve({
+        aim: effectiveAim($.model.match, piece, $.model.aim) === "Run"
+          ? "Pass"
+          : "Run"
+      })
+    },
+    RequestedUndo: ($) => undo($.model),
+    RequestedEndTurn: ($) =>
+      $.model.match.status._tag !== "Playing" ||
+        isRivalTurn($.model, $.props.opponent)
+        ? $.model
+        : $.combine(playing(Step.EndTurn())),
+    RequestedRestart: ($) => {
+      const { match } = $.model
+      switch (match.status._tag) {
+        case "Playing":
+          return $.model
+        case "FullTime":
+          // The dice have moved on since the last match began, so this is a new one.
+          return $.set(startGame({ pace: match.pace, seed: match.seed }))
+            .run(focusPitch)
+        default:
+          return $.combine(playing(Step.Resume())).run(focusPitch)
+      }
+    },
+    ToggledDanger: ($) => $.evolve({ showDanger: (shown) => !shown }),
+    OpenedRules: ($) => $.evolve({ showRules: true }),
+    ClosedRules: ($) => $.evolve({ showRules: false }),
+    ClickedLeave: ($) => $.emit(GameEvents.Left()),
+    ChoseRivalOrder: ($, { step }) => $.combine(playing(step)),
+    CompletedFocusPitch: ($) => $.model
+  },
+
+  subscriptions: () => [
+    HtmlSubscription.shortcuts([
+      { key: "Escape", message: GameMessage.PressedEscape() },
+      { key: "n", message: GameMessage.RequestedNextPiece() },
+      { key: "p", message: GameMessage.RequestedAimSwap() },
+      { key: "d", message: GameMessage.ToggledDanger() },
+      { key: "u", message: GameMessage.RequestedUndo() },
+      { key: "e", message: GameMessage.RequestedEndTurn() },
+      { key: "?", message: GameMessage.OpenedRules() }
+    ])
+  ],
+
+  head: ({ model }) => [
+    Head.title(
+      `Ivory ${model.match.score.Ivory} – ${model.match.score.Ebony} Ebony · Chess Ball`
+    )
+  ],
+
+  view: (h, model) =>
+    h.div.class("game").children(
+      scoreboard(h, model),
+      h.main.class("stage").children(
+        h.div.class("field").children(pitch(h, model), controls(h, model)),
+        panel(h, model)
+      ),
+      rulebook(h, model.showRules)
+    )
+})
+
+export const Game = GameNoDeps.pipe(
+  Component.provide(
+    ChooseRivalOrder.layer.pipe(Layer.provide(RivalPlayer.layer))
+  )
+)

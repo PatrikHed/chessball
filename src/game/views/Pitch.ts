@@ -1,0 +1,213 @@
+import {
+  GOAL_ROWS,
+  HEIGHT,
+  indexOf,
+  opponent,
+  sameTile,
+  type Tile,
+  tileName,
+  tiles,
+  WIDTH
+} from "../../domain/Board.ts"
+import {
+  ballTile,
+  carrierOf,
+  dangerFrom,
+  isCheck,
+  isDown
+} from "../../domain/Rules.ts"
+import {
+  type Direction,
+  GameDef,
+  GameMessage,
+  type GameModel,
+  PitchRef
+} from "../GameDef.ts"
+import {
+  isRivalTurn,
+  pieceAt,
+  readyPieces,
+  selectedPiece,
+  targetAt,
+  viewer
+} from "../state.ts"
+import { type Target, targetsFor, tileKey } from "../targets.ts"
+import { matchBreak } from "./Break.ts"
+import { Figure } from "./Token.ts"
+
+const at = ({ x, y }: Tile) => ({ "--x": String(x), "--y": String(y) })
+
+const goalTiles: ReadonlyArray<Tile> = [-1, WIDTH].flatMap((x) =>
+  GOAL_ROWS.map((y) => ({ x, y }))
+)
+
+const actionName: Record<Target["kind"], string> = {
+  run: "Run here",
+  pass: "Pass",
+  shoot: "Shoot",
+  tackle: "Tackle"
+}
+
+/** Reads the cursor's square aloud, for play with a keyboard and a screen reader. */
+const describeCursor = (model: GameModel): string => {
+  const { cursor } = model
+  if (cursor === null) return ""
+  const piece = pieceAt(model, cursor)
+  const target = targetAt(model, cursor)
+  return [
+    cursor.x < 0 || cursor.x >= WIDTH ? "Goal" : tileName(cursor),
+    piece && `${piece.name}, ${piece.side} ${piece.kind}`,
+    piece && carrierOf(model.match)?.id === piece.id && "has the ball",
+    target && `${actionName[target.kind]}, ${target.chance}%`
+  ].filter(Boolean).join(". ")
+}
+
+/** Lines on the grass, in squares. The left goal's column comes before the board. */
+const markings = GameDef.fragment((h) => {
+  const left = 1
+  const right = WIDTH + 1
+  const middle = (left + right) / 2
+  const centre = HEIGHT / 2
+  const goalTop = GOAL_ROWS[0]!
+  const goalBottom = goalTop + GOAL_ROWS.length
+  const top = goalTop - 1
+  const depth = goalBottom + 1 - top
+  const half = GOAL_ROWS.length / 2
+
+  /** One end of the pitch. `out` points from the board towards the goal. */
+  const end = (line: number, out: 1 | -1) => {
+    const edge = line - out * 2
+    const meshX = [0.25, 0.5].map((x) => `M${line + out * x} ${goalTop}v${2 * half}`)
+    const meshY = Array.from({ length: 4 * half - 1 }, (_, row) =>
+      `M${line} ${goalTop + (row + 1) / 2}h${out * 0.7}`)
+    return [
+      h.path.attr("d", `M${line - out * 0.06} ${top}H${edge}v${depth}H${line - out * 0.06}`),
+      h.path.attr(
+        "d",
+        `M${edge} ${centre - 0.8}a1 1 0 0 ${out === 1 ? 0 : 1} 0 1.6`
+      ),
+      h.path.attrs({
+        class: "net",
+        d: `M${line} ${goalTop}h${out * 0.7}V${goalBottom}H${line}`
+      }),
+      h.path.attrs({ class: "mesh", d: [...meshX, ...meshY].join("") })
+    ]
+  }
+
+  return h.svg.class("markings").attrs({
+    viewBox: `0 0 ${WIDTH + 2} ${HEIGHT}`,
+    "aria-hidden": "true"
+  }).children(
+    h.rect.attrs({
+      x: `${left + 0.06}`,
+      y: "0.06",
+      width: `${WIDTH - 0.12}`,
+      height: `${HEIGHT - 0.12}`
+    }),
+    h.path.attr("d", `M${middle} 0.06V${HEIGHT - 0.06}`),
+    h.circle.attrs({ cx: `${middle}`, cy: `${centre}`, r: "1.5" }),
+    h.circle.attrs({ class: "spot", cx: `${middle}`, cy: `${centre}`, r: "0.07" }),
+    end(left, -1),
+    end(right, 1)
+  )
+})
+
+const arrows: Record<string, Direction> = {
+  ArrowUp: "Up",
+  ArrowDown: "Down",
+  ArrowLeft: "Left",
+  ArrowRight: "Right"
+}
+
+export const pitch = GameDef.fragment((h, model: GameModel) => {
+  const { cursor, match } = model
+  const rival = isRivalTurn(model, h.props.opponent)
+  const me = viewer(model, h.props.opponent)
+  const selected = rival ? undefined : selectedPiece(model)
+  const targets = selected === undefined
+    ? new Map<string, Target>()
+    : targetsFor(match, selected, model.aim)
+  const danger = model.showDanger ? dangerFrom(match, opponent(me)) : undefined
+  const ready = new Set(rival ? [] : readyPieces(model).map(({ id }) => id))
+  const carrier = carrierOf(match)
+  const check = isCheck(match)
+
+  const square = (tile: Tile, goal: boolean) => {
+    const target = targets.get(tileKey(tile))
+    const onTile = cursor !== null && sameTile(cursor, tile)
+    return h.div.key(`tile-${tileKey(tile)}`).class(
+      "tile",
+      goal ? "tile-goal" : (tile.x + tile.y) % 2 === 0 ? "tile-dark" : "tile-light",
+      !goal && danger?.has(indexOf(tile)) && "in-danger",
+      target && `can-${target.kind}`,
+      onTile && "at-cursor"
+    ).style(at(tile))
+      .on("pointerenter", ({ pointerType }) =>
+        pointerType === "touch" ? undefined : GameMessage.HoveredTile({ tile }))
+      .on("click", GameMessage.ClickedTile({ tile }))
+  }
+
+  return h.div.class("pitch-frame").children(
+    h.div.ref(PitchRef).class("pitch", rival && "is-waiting").style({
+      "--width": String(WIDTH),
+      "--height": String(HEIGHT)
+    }).attrs({
+      tabindex: "0",
+      role: "application",
+      "aria-label":
+        "Pitch. Arrow keys move the cursor, Enter chooses, N finds your next piece."
+    })
+      // Lifting a finger leaves the pitch too, just before its click. Clearing the
+      // cursor then would make every tap on a risky square a first tap.
+      .on("pointerleave", ({ pointerType }) =>
+        pointerType === "touch" ? undefined : GameMessage.LeftPitch())
+      .on("keydown", ({ key }) => {
+        const direction = arrows[key]
+        return direction !== undefined
+          ? GameMessage.PressedArrow({ direction })
+          : (key === "Enter" || key === " ") && cursor !== null
+          ? GameMessage.ClickedTile({ tile: cursor })
+          : undefined
+      }, { preventDefault: true })
+      .children(
+        h.div.class("tiles").children(
+          tiles.map((tile) => square(tile, false)),
+          goalTiles.map((tile) => square(tile, true))
+        ),
+        markings(h),
+        h.div.class("pieces").children(
+          match.pieces.map((piece) =>
+            h.div.key(piece.id).class(
+              "piece",
+              `piece-${piece.side.toLowerCase()}`,
+              piece.id === model.selected && !rival && "is-selected",
+              isDown(match, piece) && "is-down",
+              piece.side === match.side && !rival && !ready.has(piece.id) &&
+                match.status._tag === "Playing" && "is-spent",
+              check && piece.kind === "King" && piece.side === match.side &&
+                "in-check"
+            ).style(at(piece.tile)).children(Figure(h, piece.kind, piece.side))
+          ),
+          h.div.key("ball").class("ball", carrier !== undefined && "is-held")
+            .style(at(ballTile(match))).children(h.span.class("ball-skin"))
+        ),
+        // Certain things need no number. The rest show it before you commit.
+        h.div.class("odds-layer").children(
+          [...targets.values()].filter(({ chance }) => chance < 100).map(
+            ({ chance, tile }) =>
+              h.div.key(`odds-${tileKey(tile)}`).class("odds").style(at(tile))
+                .children(h.span(`${chance}%`))
+          )
+        ),
+        model.headline !== null && match.status._tag === "Playing" &&
+          h.div.key(`headline-${model.headline.id}`).class(
+            "headline",
+            `headline-${model.headline.side.toLowerCase()}`
+          ).attr("aria-hidden", "true").children(model.headline.text),
+        matchBreak(h, model)
+      ),
+    h.p.class("visually-hidden").attr("aria-live", "polite").children(
+      describeCursor(model)
+    )
+  )
+})

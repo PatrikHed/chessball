@@ -1,7 +1,7 @@
 import { UiSchema } from "@effect/ui"
 import { Schema } from "effect"
 import { CENTRE_X, CENTRE_Y, opponent, Side, Tile } from "./Board.ts"
-import { lineUp, Piece } from "./Piece.ts"
+import { kickerOf, lineUp, Piece } from "./Piece.ts"
 
 export const ORDERS_PER_TURN = 5
 export const HALF_MINUTES = 45
@@ -54,9 +54,9 @@ export const Match = Schema.Struct({
 })
 export type Match = typeof Match.Type
 
-/** Puts everyone back in formation with the ball at the kicking Queen's feet. */
+/** Puts everyone back in formation with the ball at the kicking striker's feet. */
 export const kickOff = (match: Match, side: Side): Match => {
-  const taker = `${side}/queen`
+  const taker = kickerOf(side)
   return {
     ...match,
     pieces: (["Ivory", "Ebony"] as const).flatMap((team) =>
@@ -88,7 +88,7 @@ export const newMatch = (options: {
   const firstKickOff = options.firstKickOff ?? "Ivory"
   return kickOff({
     pieces: [],
-    ball: Ball.Held({ by: `${firstKickOff}/queen` }),
+    ball: Ball.Held({ by: kickerOf(firstKickOff) }),
     side: firstKickOff,
     turn: 0,
     orders: ORDERS_PER_TURN,

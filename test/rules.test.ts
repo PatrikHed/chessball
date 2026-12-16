@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { CENTRE_X, CENTRE_Y, indexOf, type Side, type Tile } from "../src/domain/Board.ts"
+import { CENTRE_X, CENTRE_Y, forward, indexOf, type Side, type Tile } from "../src/domain/Board.ts"
 import { Ball, type Match, newMatch, Status } from "../src/domain/Match.ts"
 import { type Kind, type Piece, profiles } from "../src/domain/Piece.ts"
 import {
@@ -44,8 +44,8 @@ const board = (
     downUntil: 0
   })
   const kings = [
-    piece("ivory-king", "Ivory", "King", at(0, 6)),
-    piece("ebony-king", "Ebony", "King", at(10, 0))
+    piece("ivory-king", "Ivory", "King", at(0, 10)),
+    piece("ebony-king", "Ebony", "King", at(14, 0))
   ].filter((king) =>
     !pieces.some(([, side, kind]) => kind === "King" && side === king.side)
   )
@@ -69,16 +69,36 @@ const kicks = (match: Match, id: string) =>
 describe("the line-up", () => {
   const match = newMatch({ seed: 1, pace: "Rapid" })
 
-  test("is seven a side, one piece to a square, with Ivory's Queen on the spot", () => {
-    expect(match.pieces).toHaveLength(14)
-    expect(new Set(names(match.pieces.map(({ tile }) => tile))).size).toBe(14)
-    expect(carrierOf(match)).toMatchObject({ id: "Ivory/queen", tile: at(CENTRE_X, CENTRE_Y) })
+  test("is eight a side, one piece to a square, with Ivory's striker on the spot", () => {
+    expect(match.pieces).toHaveLength(16)
+    expect(new Set(names(match.pieces.map(({ tile }) => tile))).size).toBe(16)
+    expect(carrierOf(match)).toMatchObject({ id: "Ivory/striker", tile: at(CENTRE_X, CENTRE_Y) })
   })
 
   test("keeps everyone else outside the centre circle", () => {
     for (const { id, tile } of match.pieces) {
-      if (id !== "Ivory/queen") {
+      if (id !== "Ivory/striker") {
         expect(Math.hypot(tile.x - CENTRE_X, tile.y - CENTRE_Y)).toBeGreaterThan(1.5)
+      }
+    }
+  })
+
+  test("puts each side's left Bishop ahead on light and its right one behind on dark", () => {
+    for (const side of ["Ivory", "Ebony"] as const) {
+      const tile = (id: string) => pieceById(match, `${side}/${id}`)!.tile
+      const ahead = (a: string, b: string) => (tile(a).x - tile(b).x) * forward(side)
+      expect(ahead("bishop-l", "knight-l")).toBeGreaterThan(0)
+      expect(ahead("knight-r", "bishop-r")).toBeGreaterThan(0)
+      expect((tile("bishop-l").x + tile("bishop-l").y) % 2).toBe(1)
+      expect((tile("bishop-r").x + tile("bishop-r").y) % 2).toBe(0)
+    }
+  })
+
+  test("leaves nobody one run away from a shot at kick-off", () => {
+    const grid = gridOf(match)
+    for (const piece of match.pieces) {
+      for (const tile of movesFor(match, grid, piece)) {
+        expect(shotLinesFor(grid, { ...piece, tile })).toEqual([])
       }
     }
   })
@@ -137,8 +157,8 @@ describe("running", () => {
   })
 
   test("a pawn on the far line becomes a Queen", () => {
-    const match = board([["pawn", "Ivory", "Pawn", at(8, 6)]], at(0, 0))
-    const { match: after } = play(match, Step.Move({ id: "pawn", to: at(10, 6) }), never)
+    const match = board([["pawn", "Ivory", "Pawn", at(12, 6)]], at(0, 0))
+    const { match: after } = play(match, Step.Move({ id: "pawn", to: at(14, 6) }), never)
     expect(pieceById(after, "pawn")).toMatchObject({
       kind: "Queen",
       stats: profiles.Queen.stats
@@ -149,14 +169,14 @@ describe("running", () => {
 describe("orders", () => {
   test("a piece can run, receive and then shoot in one turn", () => {
     let match = board([
-      ["queen", "Ivory", "Queen", at(7, 4)],
-      ["rook", "Ivory", "Rook", at(5, 4)]
+      ["queen", "Ivory", "Queen", at(11, 4)],
+      ["rook", "Ivory", "Rook", at(9, 4)]
     ], "rook")
-    match = play(match, Step.Move({ id: "queen", to: at(9, 4) }), never).match
-    match = play(match, Step.Pass({ id: "rook", to: at(9, 4) }), never).match
+    match = play(match, Step.Move({ id: "queen", to: at(13, 4) }), never).match
+    match = play(match, Step.Pass({ id: "rook", to: at(13, 4) }), never).match
     const { match: after } = play(
       match,
-      Step.Shoot({ id: "queen", target: at(11, 4) }),
+      Step.Shoot({ id: "queen", target: at(15, 4) }),
       // On target, then past the keeper.
       (chance) => chance > 60
     )
@@ -261,30 +281,30 @@ describe("tackling", () => {
 describe("shooting", () => {
   const shot = (keeper: Tile, ...others: Parameters<typeof board>[0]) =>
     board([
-      ["queen", "Ivory", "Queen", at(8, 4)],
+      ["queen", "Ivory", "Queen", at(12, 4)],
       ["keeper", "Ebony", "King", keeper],
       ...others
     ], "queen")
   const chance = (match: Match) =>
-    chanceOf(match, Step.Shoot({ id: "queen", target: at(11, 4) }))
+    chanceOf(match, Step.Shoot({ id: "queen", target: at(15, 4) }))
 
   test("a King nearer the line saves more", () => {
-    expect(chance(shot(at(10, 4)))).toBeLessThan(chance(shot(at(10, 5))))
-    expect(chance(shot(at(10, 5)))).toBeLessThan(chance(shot(at(10, 0))))
+    expect(chance(shot(at(14, 4)))).toBeLessThan(chance(shot(at(14, 5))))
+    expect(chance(shot(at(14, 5)))).toBeLessThan(chance(shot(at(14, 0))))
   })
 
   test("an opponent on the line may block, and a teammate is in the way", () => {
-    expect(chance(shot(at(10, 0), ["b", "Ebony", "Pawn", at(9, 4)])))
-      .toBeLessThan(chance(shot(at(10, 0))))
-    const own = shot(at(10, 0), ["b", "Ivory", "Pawn", at(9, 4)])
+    expect(chance(shot(at(14, 0), ["b", "Ebony", "Pawn", at(13, 4)])))
+      .toBeLessThan(chance(shot(at(14, 0))))
+    const own = shot(at(14, 0), ["b", "Ivory", "Pawn", at(13, 4)])
     expect(shotLinesFor(gridOf(own), pieceById(own, "queen")!)
       .some(({ target }) => target.y === 4)).toBe(false)
   })
 
   test("a miss hands the ball and the turn to the other side", () => {
     const { match } = play(
-      shot(at(10, 4)),
-      Step.Shoot({ id: "queen", target: at(11, 4) }),
+      shot(at(14, 4)),
+      Step.Shoot({ id: "queen", target: at(15, 4) }),
       never
     )
     expect(match.side).toBe("Ebony")
@@ -292,13 +312,13 @@ describe("shooting", () => {
   })
 
   test("a carrier with a line to goal gives check on the other side's turn", () => {
-    const match = shot(at(10, 4))
+    const match = shot(at(14, 4))
     expect(isCheck(match)).toBe(false)
     expect(isCheck({ ...match, side: "Ebony" })).toBe(true)
   })
 
   test("the direct formula agrees with playing out every roll", () => {
-    const match = shot(at(10, 5), ["b", "Ebony", "Pawn", at(9, 4)])
+    const match = shot(at(14, 5), ["b", "Ebony", "Pawn", at(13, 4)])
     const queen = pieceById(match, "queen")!
     const line = shotLinesFor(gridOf(match), queen).find(({ target }) => target.y === 4)!
     expect(shotChance(match, queen, line)).toBe(chance(match))
@@ -321,7 +341,7 @@ describe("the match", () => {
       const half = until(newMatch({ seed: 1, pace }), "HalfTime")
       expect(half.minute).toBe(45)
       const second = play(half, Step.Resume(), never).match
-      expect(carrierOf(second)?.id).toBe("Ebony/queen")
+      expect(carrierOf(second)?.id).toBe("Ebony/striker")
       expect(until(second, "FullTime").minute).toBe(90)
     }
   })
@@ -332,7 +352,7 @@ describe("the match", () => {
       minute: 9,
       status: Status.Scored({ side: "Ivory", by: "Ivory/queen" })
     }
-    expect(carrierOf(play(scored, Step.Resume(), never).match)?.id).toBe("Ebony/queen")
+    expect(carrierOf(play(scored, Step.Resume(), never).match)?.id).toBe("Ebony/striker")
   })
 
   test("a goal on the stroke of half-time still ends the half", () => {
@@ -349,14 +369,14 @@ describe("the match", () => {
     const promoted: Match = {
       ...start,
       pieces: start.pieces.map((piece) =>
-        piece.id === "Ivory/pawn-l"
+        piece.id === "Ivory/striker"
           ? { ...piece, kind: "Queen", stats: profiles.Queen.stats }
           : piece
       ),
-      status: Status.Scored({ side: "Ivory", by: "Ivory/pawn-l" })
+      status: Status.Scored({ side: "Ivory", by: "Ivory/striker" })
     }
     const next = play(promoted, Step.Resume(), never).match
-    expect(pieceById(next, "Ivory/pawn-l")?.kind).toBe("Queen")
+    expect(pieceById(next, "Ivory/striker")?.kind).toBe("Queen")
   })
 })
 

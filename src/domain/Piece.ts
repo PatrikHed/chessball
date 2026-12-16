@@ -98,7 +98,6 @@ export const profiles: Record<Kind, Profile> = {
     letter: "Q",
     stats: { pass: 8, shot: 9, defence: 4 },
     move: [slide(ALL, 3)],
-    // Any longer and she could shoot one step after kick-off.
     kick: slide(ALL, 4),
     guard: ALL,
     summary: "Runs, passes and shoots on every line. The other side knows it too."
@@ -133,7 +132,7 @@ export const profiles: Record<Kind, Profile> = {
       "Leaps over everyone, with or without the ball. Its lobs can't be cut out on the way."
   },
   Pawn: {
-    role: "Midfielder",
+    role: "Striker",
     letter: "P",
     stats: { pass: 4, shot: 5, defence: 6 },
     move: [slide(ORTHOGONAL, 1), slide([[1, 0]], 2)],
@@ -151,16 +150,23 @@ interface Recruit {
   readonly names: readonly [ivory: string, ebony: string]
 }
 
-/** Seven a side: one of each piece, and a second pawn. */
+/**
+ * Eight a side. Each flank has a Bishop and a Knight: on the left the Bishop is
+ * ahead, on a light square, and on the right it sits behind, on a dark one.
+ */
 const squad: ReadonlyArray<Recruit> = [
-  { id: "king", kind: "King", tile: { x: 0, y: 3 }, names: ["Aldric", "Mordane"] },
-  { id: "rook", kind: "Rook", tile: { x: 2, y: 3 }, names: ["Gareth", "Grimm"] },
-  { id: "pawn-l", kind: "Pawn", tile: { x: 2, y: 1 }, names: ["Wren", "Flint"] },
-  { id: "pawn-r", kind: "Pawn", tile: { x: 2, y: 5 }, names: ["Pip", "Soot"] },
-  { id: "knight", kind: "Knight", tile: { x: 4, y: 5 }, names: ["Rhona", "Sable"] },
-  { id: "bishop", kind: "Bishop", tile: { x: 4, y: 1 }, names: ["Linnet", "Corvin"] },
-  { id: "queen", kind: "Queen", tile: { x: 3, y: 3 }, names: ["Isolde", "Vesper"] }
+  { id: "king", kind: "King", tile: { x: 0, y: 5 }, names: ["Aldric", "Mordane"] },
+  { id: "rook", kind: "Rook", tile: { x: 2, y: 5 }, names: ["Gareth", "Grimm"] },
+  { id: "knight-l", kind: "Knight", tile: { x: 4, y: 2 }, names: ["Percival", "Dusk"] },
+  { id: "bishop-l", kind: "Bishop", tile: { x: 6, y: 1 }, names: ["Linnet", "Corvin"] },
+  { id: "bishop-r", kind: "Bishop", tile: { x: 4, y: 8 }, names: ["Osric", "Nyx"] },
+  { id: "knight-r", kind: "Knight", tile: { x: 6, y: 9 }, names: ["Rhona", "Sable"] },
+  { id: "queen", kind: "Queen", tile: { x: 4, y: 5 }, names: ["Isolde", "Vesper"] },
+  { id: "striker", kind: "Pawn", tile: { x: 5, y: 5 }, names: ["Tam", "Coal"] }
 ]
+
+/** Who takes a side's kick-off, from the centre spot. */
+export const kickerOf = (side: Side): string => `${side}/striker`
 
 /** The same set-up for both sides, turned half a circle for Ebony. */
 export const turned = (side: Side, tile: Tile): Tile =>

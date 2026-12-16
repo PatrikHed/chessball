@@ -1,15 +1,15 @@
 import { Schema } from "effect"
 
 /**
- * The pitch is a 11 × 7 board. `x` runs goal to goal and `y` runs touchline
- * to touchline. Ivory defends `x = 0` and attacks `x = 10`; Ebony the reverse.
- * A goal mouth is three squares just off the board, at `x = -1` and `x = 11`.
+ * The pitch is a 15 × 11 board. `x` runs goal to goal and `y` runs touchline
+ * to touchline. Ivory defends `x = 0` and attacks `x = 14`; Ebony the reverse.
+ * A goal mouth is three squares just off the board, at `x = -1` and `x = 15`.
  */
-export const WIDTH = 11
-export const HEIGHT = 7
-export const CENTRE_X = 5
-export const CENTRE_Y = 3
-export const GOAL_ROWS: ReadonlyArray<number> = [2, 3, 4]
+export const WIDTH = 15
+export const HEIGHT = 11
+export const CENTRE_X = 7
+export const CENTRE_Y = 5
+export const GOAL_ROWS: ReadonlyArray<number> = [4, 5, 6]
 
 export const Tile = Schema.Struct({ x: Schema.Number, y: Schema.Number })
 export type Tile = typeof Tile.Type
@@ -51,6 +51,6 @@ export const tiles: ReadonlyArray<Tile> = Array.from(
   (_, index) => ({ x: index % WIDTH, y: Math.floor(index / WIDTH) })
 )
 
-/** Chess-style name of a square: `a7` is the corner to the left of Ivory's goal. */
+/** Chess-style name of a square: `a11` is the corner to the left of Ivory's goal. */
 export const tileName = ({ x, y }: Tile): string =>
   `${String.fromCharCode(97 + x)}${HEIGHT - y}`

@@ -169,7 +169,7 @@ const weights = {
  * The crowding a side gets without trying. Counting only what is above it keeps
  * a good press from making it look clever to give the ball away.
  */
-const LOOSE_PRESS = 1.5
+const LOOSE_PRESS = 2.5
 
 /** What having the ball is worth, `upfield` from 0 (own line) to 1. */
 const possession = (upfield: number): number =>

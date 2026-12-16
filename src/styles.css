@@ -133,8 +133,10 @@ button:disabled { cursor: default; }
 .pitch-frame { container-type: inline-size; }
 .pitch {
   --length: calc(var(--width) + 2);
-  --t: calc(100cqw / var(--length));
+  /* As wide as there is room for, with the buttons below still on the screen. */
+  --t: min(100cqw / var(--length), max(2.5rem, (100svh - 9rem) / var(--height)));
   position: relative;
+  margin-inline: auto;
   width: calc(var(--length) * var(--t));
   height: calc(var(--height) * var(--t));
   border-radius: 8px;
@@ -359,7 +361,7 @@ button:disabled { cursor: default; }
 /* A tall, narrow screen plays up the page: Ivory attacks the top. */
 @media (max-width: 44rem) and (orientation: portrait) {
   /* Small enough to fit both goals above the buttons, but never too small to tap. */
-  .pitch { --t: min(100cqw / var(--height), max(2.5rem, (100svh - 17rem) / var(--length))); margin-inline: auto; width: calc(var(--height) * var(--t)); height: calc(var(--length) * var(--t)); }
+  .pitch { --t: min(100cqw / var(--height), max(2.5rem, (100svh - 17rem) / var(--length))); width: calc(var(--height) * var(--t)); height: calc(var(--length) * var(--t)); }
   .tile, .piece, .ball, .odds { --col: var(--y); --row: calc(var(--width) - var(--x)); }
   .markings { inset: auto; left: 0; top: 0; width: calc(var(--length) * var(--t)); height: calc(var(--height) * var(--t)); transform-origin: 0 0; transform: translateY(calc(var(--length) * var(--t))) rotate(-90deg); }
   .headline { width: 92%; }

@@ -64,7 +64,7 @@ const setUp = AppDef.fragment((
     h.div.class("setup-form").children(
       h.h1("Chess Ball"),
       h.p.class("setup-lead").children(
-        "Football on a chessboard. Seven pieces a side run, pass and shoot along their own lines, and you command them one turn at a time."
+        "Football on a chessboard. Eight pieces a side run, pass and shoot along their own lines, and you command them one turn at a time."
       ),
       h.fieldset.children(
         h.legend("Who plays Ebony?"),

@@ -23,7 +23,7 @@ test("every level plays a whole match with legal orders only", () => {
         : Step.Resume()
       // An illegal step throws.
       match = playSeeded(match, step).match
-      expect(new Set(match.pieces.map(({ tile }) => `${tile.x},${tile.y}`)).size).toBe(14)
+      expect(new Set(match.pieces.map(({ tile }) => `${tile.x},${tile.y}`)).size).toBe(16)
     }
   }
 }, 30_000)
@@ -40,10 +40,13 @@ const turn = (match: Match): ReadonlyArray<string> => {
 }
 
 test("shoots when the goal is open", () => {
-  const match = place(newMatch({ seed: 1, pace: "Rapid" }), {
-    "Ivory/queen": [9, 2],
-    "Ebony/king": [6, 6]
-  })
+  const match: Match = {
+    ...place(newMatch({ seed: 1, pace: "Rapid" }), {
+      "Ivory/queen": [13, 4],
+      "Ebony/king": [10, 8]
+    }),
+    ball: Ball.Held({ by: "Ivory/queen" })
+  }
   expect(turn(match)).toContain("Shoot")
 })
 
@@ -51,16 +54,15 @@ test("finds the pass to a teammate who has the shot", () => {
   // The Queen is free in front of goal. The Pawn has the ball and no shot.
   const match: Match = {
     ...place(newMatch({ seed: 3, pace: "Rapid" }), {
-      "Ivory/queen": [8, 2],
-      "Ivory/pawn-l": [6, 0],
-      "Ebony/rook": [7, 6],
-      "Ebony/queen": [5, 6],
-      "Ebony/pawn-l": [8, 6],
-      "Ebony/pawn-r": [3, 0],
-      "Ebony/knight": [3, 6],
-      "Ebony/king": [10, 5]
+      "Ivory/queen": [12, 4],
+      "Ivory/striker": [10, 2],
+      "Ebony/rook": [11, 8],
+      "Ebony/queen": [9, 8],
+      "Ebony/striker": [12, 8],
+      "Ebony/knight-l": [7, 8],
+      "Ebony/king": [14, 7]
     }),
-    ball: Ball.Held({ by: "Ivory/pawn-l" })
+    ball: Ball.Held({ by: "Ivory/striker" })
   }
   const played = turn(match)
   expect(played).toContain("Pass")

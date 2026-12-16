@@ -24,25 +24,25 @@ const run = <A, E>(effect: Effect.Effect<A, E, Scope.Scope>) =>
 test("selecting a piece and clicking a square runs there, and undo takes it back", () =>
   run(Effect.gen(function*() {
     const story = yield* begin("Friend")
-    story.send(click(5, 3))
-    expect(story.model.selected).toBe("Ivory/queen")
-    story.send(click(5, 4))
-    expect(pieceById(story.model.match, "Ivory/queen")?.tile).toEqual({ x: 5, y: 4 })
+    story.send(click(7, 5))
+    expect(story.model.selected).toBe("Ivory/striker")
+    story.send(click(7, 6))
+    expect(pieceById(story.model.match, "Ivory/striker")?.tile).toEqual({ x: 7, y: 6 })
     expect(story.model.match.orders).toBe(4)
     story.send(GameMessage.RequestedUndo())
-    expect(pieceById(story.model.match, "Ivory/queen")?.tile).toEqual({ x: 5, y: 3 })
+    expect(pieceById(story.model.match, "Ivory/striker")?.tile).toEqual({ x: 7, y: 5 })
     expect(story.model.match.orders).toBe(5)
   })))
 
-/** Ivory's Queen plays it into space past a Knight who may cut it out. */
-const riskyPass = click(4, 2)
+/** Ivory's striker plays it into space past a Knight who may cut it out. */
+const riskyPass = click(7, 3)
 
 test("a risky square shows its odds on the first tap and plays on the second", () =>
   run(Effect.gen(function*() {
     const story = yield* begin("Friend")
-    story.send(click(5, 3)).send(GameMessage.PickedAim({ aim: "Pass" })).send(riskyPass)
+    story.send(click(7, 5)).send(GameMessage.PickedAim({ aim: "Pass" })).send(riskyPass)
     expect(story.model.match.orders).toBe(5)
-    expect(story.model.cursor).toEqual({ x: 4, y: 2 })
+    expect(story.model.cursor).toEqual({ x: 7, y: 3 })
     story.send(riskyPass)
     expect(story.model.match.orders).toBe(4)
     // Dice were rolled, so there is no way back.
@@ -52,21 +52,21 @@ test("a risky square shows its odds on the first tap and plays on the second", (
 test("a mouse has hovered already, so one click is enough", () =>
   run(Effect.gen(function*() {
     const story = yield* begin("Friend")
-    story.send(click(5, 3)).send(GameMessage.PickedAim({ aim: "Pass" }))
-      .send(hover(4, 2)).send(riskyPass)
+    story.send(click(7, 5)).send(GameMessage.PickedAim({ aim: "Pass" }))
+      .send(hover(7, 3)).send(riskyPass)
     expect(story.model.match.orders).toBe(4)
   })))
 
 test("a tackle is certain, so it takes one tap and can be undone", () =>
   run(Effect.gen(function*() {
     const story = yield* begin("Friend")
-    // Ebony's Queen walks up to the ball.
-    story.send(GameMessage.RequestedEndTurn()).send(click(7, 3)).send(click(6, 3))
-      .send(click(5, 3))
-    expect(carrierOf(story.model.match)?.id).toBe("Ebony/queen")
+    // Ebony's Knight leaps within reach of the ball.
+    story.send(GameMessage.RequestedEndTurn()).send(click(10, 8)).send(click(9, 6))
+      .send(click(7, 5))
+    expect(carrierOf(story.model.match)?.id).toBe("Ebony/knight-l")
     expect(story.model.headline).not.toBeNull()
     story.send(GameMessage.RequestedUndo())
-    expect(carrierOf(story.model.match)?.id).toBe("Ivory/queen")
+    expect(carrierOf(story.model.match)?.id).toBe("Ivory/striker")
   })))
 
 test("the rival is asked on its turn, and its orders are played until it ends it", () =>
@@ -75,17 +75,17 @@ test("the rival is asked on its turn, and its orders are played until it ends it
     story.send(GameMessage.RequestedEndTurn())
     expect(story.model.match.side).toBe("Ebony")
     // Clicks don't move its pieces meanwhile.
-    story.keepPending(ChooseRivalOrder).send(click(7, 3))
+    story.keepPending(ChooseRivalOrder).send(click(9, 5))
     expect(story.model.selected).toBeNull()
     story.resolve(
       ChooseRivalOrder,
       GameMessage.ChoseRivalOrder({
-        step: Step.Move({ id: "Ebony/queen", to: { x: 7, y: 4 } })
+        step: Step.Move({ id: "Ebony/queen", to: { x: 10, y: 6 } })
       })
     ).resolve(
       ChooseRivalOrder,
       GameMessage.ChoseRivalOrder({ step: Step.EndTurn() })
     )
     expect(story.model.match).toMatchObject({ side: "Ivory", turn: 2 })
-    expect(pieceById(story.model.match, "Ebony/queen")?.tile).toEqual({ x: 7, y: 4 })
+    expect(pieceById(story.model.match, "Ebony/queen")?.tile).toEqual({ x: 10, y: 6 })
   })))

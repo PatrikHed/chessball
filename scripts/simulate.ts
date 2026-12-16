@@ -32,8 +32,8 @@ for (let game = 0; game < Number(count); game++) {
       decisions++
     }
     const { events, match: next } = playSeeded(match, step)
-    if (next.pieces.length !== 14) throw new Error("Lost a piece")
-    if (new Set(next.pieces.map(({ tile }) => `${tile.x},${tile.y}`)).size !== 14) throw new Error("Two pieces on one square")
+    if (next.pieces.length !== 16) throw new Error("Lost a piece")
+    if (new Set(next.pieces.map(({ tile }) => `${tile.x},${tile.y}`)).size !== 16) throw new Error("Two pieces on one square")
     add(step._tag)
     for (const event of events) {
       add(`  ${event._tag}`)

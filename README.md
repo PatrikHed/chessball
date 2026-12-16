@@ -2,7 +2,7 @@
 
 # Chess Ball
 
-Football on a chessboard, played in turns. Seven chess pieces a side run, pass
+Football on a chessboard, played in turns. Eight chess pieces a side run, pass
 and shoot along their own lines, and you command them the way you would a squad
 in Fire Emblem: pick a piece, see what it can do and at what odds, then commit.
 

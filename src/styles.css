@@ -292,12 +292,12 @@ button:disabled { cursor: default; }
 .chart-empty { fill: #3b3559; }
 .chart-self { fill: var(--chalk); }
 .chart-run { fill: #3f8cb8; }
-.chart-kick { fill: var(--gold); }
+.chart-pass { fill: var(--gold); }
 .chart-guard { fill: none; stroke: var(--danger); stroke-width: 1.4; }
 .legend { display: flex; flex-wrap: wrap; gap: 0.1rem 0.9rem; font-size: 0.85rem; color: var(--haze); }
 .legend li::before { content: ""; display: inline-block; width: 0.7em; height: 0.7em; margin-right: 0.35em; }
 .legend-run::before { background: #3f8cb8; border-radius: 2px; }
-.legend-kick::before { background: var(--gold); border-radius: 50%; }
+.legend-pass::before { background: var(--gold); border-radius: 50%; }
 .legend-guard::before { border: 2px solid var(--danger); border-radius: 2px; }
 
 .forecast { padding: 0.7rem 1rem 0.8rem; border-radius: 8px; background: var(--chalk); color: #2a2440; }

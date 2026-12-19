@@ -67,6 +67,8 @@ bun run simulate 100 Professional Grandmaster
 ```
 
 Piece stats are in `src/domain/Piece.ts`. Run the simulation after changing them.
+[docs/balancing.md](docs/balancing.md) explains how to read its numbers and what a
+healthy game looks like.
 
 [Effect UI](https://github.com/Effect-TS/ui) is a preview that is not on npm yet,
 so `package.json` pins a snapshot build by commit. Move its three packages and

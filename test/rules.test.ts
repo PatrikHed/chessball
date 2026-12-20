@@ -198,13 +198,22 @@ describe("orders", () => {
 })
 
 describe("passing", () => {
-  test("anyone can pass short, and only along their own lines for more", () => {
+  test("a piece can pass to squares it can walk to, and the eight around it", () => {
     const match = board([
-      ["rook", "Ivory", "Rook", at(4, 3)]
+      ["rook", "Ivory", "Rook", at(4,3)]
     ], "rook")
-    expect(kicks(match, "rook")).toContain("6,5")
-    expect(kicks(match, "rook")).not.toContain("7,6")
-    expect(kicks(match, "rook")).toContain("10,3")
+    expect(kicks(match, "rook")).toContain("8,3")
+    expect(kicks(match, "rook")).not.toContain("9,3")
+    expect(kicks(match, "rook")).toContain("3,2")
+    expect(kicks(match, "rook")).not.toContain("6,5")
+  })
+
+  test("a pawn passes like a queen", () => {
+    const match = board([["pawn", "Ivory", "Pawn", at(4, 3)]], "pawn")
+    expect(kicks(match, "pawn")).toContain("6,5")
+    expect(kicks(match, "pawn")).toContain("7,6")
+    expect(kicks(match, "pawn")).not.toContain("8,7")
+    expect(kicks(match, "pawn")).toContain("4,6")
   })
 
   test("there is no pass back to the King", () => {
@@ -230,12 +239,21 @@ describe("passing", () => {
     expect(carrierOf(play(guarded, pass, always).match)?.id).toBe("guard")
   })
 
-  test("a knight's lob passes over the lane, and only the landing is guarded", () => {
-    const match = board([
+  test("a knight passes to its leaps and the eight around it, and only the landing is guarded", () => {
+    const over = board([
       ["knight", "Ivory", "Knight", at(4, 4)],
-      ["guard", "Ebony", "Rook", at(6, 5)]
+      ["guard", "Ebony", "Rook", at(5, 4)]
     ], "knight")
-    expect(chanceOf(match, Step.Pass({ id: "knight", to: at(8, 6) }))).toBe(100)
+    expect(kicks(over, "knight")).toContain("6,5")
+    expect(kicks(over, "knight")).toContain("5,5")
+    expect(kicks(over, "knight")).not.toContain("8,6")
+    expect(chanceOf(over, Step.Pass({ id: "knight", to: at(6, 5) }))).toBe(100)
+    const landing = board([
+      ["knight", "Ivory", "Knight", at(4, 4)],
+      ["guard", "Ebony", "Rook", at(6, 6)]
+    ], "knight")
+    expect(chanceOf(landing, Step.Pass({ id: "knight", to: at(6, 5) })))
+      .toBeLessThan(100)
   })
 })
 
@@ -425,7 +443,7 @@ describe("dice", () => {
       ["a", "Ebony", "Rook", at(6, 5)],
       ["b", "Ebony", "Rook", at(7, 3)]
     ], "queen")
-    const outcomes = outcomesOf(crowded, Step.Pass({ id: "queen", to: at(8, 4) }))
+    const outcomes = outcomesOf(crowded, Step.Pass({ id: "queen", to: at(7, 4) }))
     expect(outcomes).toHaveLength(3)
     expect(outcomes.reduce((sum, { probability }) => sum + probability, 0)).toBeCloseTo(1)
   })

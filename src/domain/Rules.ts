@@ -25,11 +25,11 @@ import {
   Status
 } from "./Match.ts"
 import {
+  passPatternsOf,
   type Offset,
   type Pattern,
   type Piece,
-  profiles,
-  SHORT_PASS
+  profiles
 } from "./Piece.ts"
 
 // ---------------------------------------------------------------------------
@@ -175,20 +175,20 @@ export interface Kick {
 }
 
 /**
- * Teammates and empty squares a piece could play the ball to: anyone can play
- * it short, and each piece has its own long ball. There are no
- * back-passes: a King gets the ball from a save or by fetching it.
+ * Teammates and empty squares a piece could play the ball to: the squares it
+ * can walk to, plus the eight around it. A Pawn passes like a Queen. There are
+ * no back-passes: a King gets the ball from a save or by fetching it.
  */
 export const kicksFor = (
   match: Match,
   grid: Grid,
   piece: Piece
 ): ReadonlyArray<Kick> =>
-  // The long ball first: where both reach a square, a leap beats a lane.
-  uniqueByTile([
-    ...reach(grid, piece, profiles[piece.kind].kick, 0),
-    ...reach(grid, piece, SHORT_PASS, 0)
-  ]).flatMap(({ path, tile }) => {
+  uniqueByTile(
+    passPatternsOf(piece.kind).flatMap((pattern) =>
+      reach(grid, piece, pattern, 0)
+    )
+  ).flatMap(({ path, tile }) => {
     const receiver = grid[indexOf(tile)]
     return receiver !== undefined &&
         (receiver.side !== piece.side || isDown(match, receiver) ||

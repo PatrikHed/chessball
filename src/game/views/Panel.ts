@@ -4,10 +4,10 @@ import type { Match } from "../../domain/Match.ts"
 import {
   type Kind,
   type Offset,
+  passPatternsOf,
   type Pattern,
   type Piece,
-  profiles,
-  SHORT_PASS
+  profiles
 } from "../../domain/Piece.ts"
 import {
   BLOCK_CHANCE,
@@ -33,14 +33,14 @@ const offsetsOf = (pattern: Pattern): ReadonlyArray<Offset> =>
       )
     )
 
-/** A 9 × 9 chart of where a piece runs, kicks and tackles from the middle. */
+/** A 9 × 9 chart of where a piece runs, passes and tackles from the middle. */
 export const PatternChart = <M>(h: Html.H<M>, kind: Kind, side: Side) => {
   const profile = profiles[kind]
   const key = ([dx, dy]: Offset) => `${dx},${dy}`
   const runs = new Set(profile.move.flatMap(offsetsOf).map(key))
   const guards = new Set(profile.guard.map(key))
-  const kicks = new Set(
-    [...offsetsOf(profile.kick), ...offsetsOf(SHORT_PASS)].map(key)
+  const passes = new Set(
+    passPatternsOf(kind).flatMap(offsetsOf).map(key)
   )
   const cells = Array.from({ length: 81 }, (_, index) => {
     const column = index % 9
@@ -50,7 +50,7 @@ export const PatternChart = <M>(h: Html.H<M>, kind: Kind, side: Side) => {
   return h.svg.class("chart").attrs({
     viewBox: "0 0 90 90",
     role: "img",
-    "aria-label": `How the ${kind} runs, kicks and tackles`
+    "aria-label": `How the ${kind} runs, passes and tackles`
   }).children(
     cells.flatMap(({ column, offset, row }) => {
       const x = column * 10
@@ -69,12 +69,12 @@ export const PatternChart = <M>(h: Html.H<M>, kind: Kind, side: Side) => {
             ? "chart-run"
             : "chart-empty"
         }),
-        kicks.has(id) &&
+        passes.has(id) &&
         h.circle.attrs({
           cx: String(x + 5),
           cy: String(y + 5),
           r: "1.7",
-          class: "chart-kick"
+          class: "chart-pass"
         }),
         guards.has(id) &&
         h.rect.attrs({
@@ -93,7 +93,7 @@ export const PatternChart = <M>(h: Html.H<M>, kind: Kind, side: Side) => {
 export const ChartLegend = <M>(h: Html.H<M>) =>
   h.ul.class("legend").children(
     h.li.class("legend-run").children("Runs"),
-    h.li.class("legend-kick").children("Kicks"),
+    h.li.class("legend-pass").children("Passes"),
     h.li.class("legend-guard").children("Tackles and cuts passes")
   )
 

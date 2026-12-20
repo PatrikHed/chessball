@@ -79,8 +79,8 @@ const leap = (offsets: ReadonlyArray<Offset>): Pattern => ({
   offsets
 })
 
-/** The pass every piece has, whatever its pattern: two squares, any direction. */
-export const SHORT_PASS: Pattern = slide(ALL, 2)
+/** The eight squares around a piece, which everyone can pass to. */
+export const AROUND: Pattern = slide(ALL, 1)
 
 export const profiles: Record<Kind, Profile> = {
   King: {
@@ -142,6 +142,15 @@ export const profiles: Record<Kind, Profile> = {
       "Tackles diagonally forward. Reach the far line and it is promoted to Queen."
   }
 }
+
+/**
+ * The patterns a piece passes along: the squares it can walk to and the eight
+ * around it. A Pawn passes like a Queen, since that is what it becomes.
+ */
+export const passPatternsOf = (kind: Kind): ReadonlyArray<Pattern> =>
+  kind === "Pawn"
+    ? [...profiles.Queen.move, AROUND]
+    : [...profiles[kind].move, AROUND]
 
 interface Recruit {
   readonly id: string

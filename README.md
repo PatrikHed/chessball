@@ -24,9 +24,9 @@ bun run dev
   run once and kick once, in either order.
 - **Run like a chess piece.** Only the Knight leaps. Running with the ball is
   one square shorter.
-- **Pass two squares in any direction,** or further along the piece's own lines.
-  Shots follow those lines too, and a shot ends the turn. You can't pass back to
-  your King.
+- **Pass where you can walk, plus the eight around you.** A Pawn passes like a
+  Queen. Shots follow the piece's own lines, and a shot ends the turn. You can't
+  pass back to your King.
 - **Pieces guard the squares they capture on.** They tackle there, and may cut
   out passes that cross them.
 - **One tackle a turn, and it always wins the ball.** The piece that wins it can

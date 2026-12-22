@@ -6,6 +6,7 @@ import { Match, Pace, PenaltyDirection, PenaltyKick } from "../domain/Match.ts"
 import { Piece } from "../domain/Piece.ts"
 import { Level } from "../domain/Rival.ts"
 import { Step } from "../domain/Rules.ts"
+import { Scorebook, Tallies } from "../domain/Scorebook.ts"
 
 /** Who plays Ebony: the computer at some level, or a friend on this screen. */
 export const Opponent = Schema.Literals([...Level.literals, "Friend"])
@@ -98,12 +99,14 @@ export type GameAction = typeof GameAction.Type
 
 export const GameModel = Schema.Struct({
   match: Match,
+  /** Who has done what this match. */
+  book: Scorebook,
   selected: Schema.NullOr(Schema.String),
   /** The square under the mouse or the keyboard cursor, goal mouths included. */
   cursor: Schema.NullOr(Tile),
   aim: Schema.Literals(["Run", "Pass"]),
   /** Boards to step back to. Emptied by every roll of the dice. */
-  past: Schema.Array(Match),
+  past: Schema.Array(Schema.Struct({ match: Match, book: Scorebook })),
   log: Schema.Array(LogEntry),
   /** The latest roll, shown over the pitch until the next order. */
   headline: Schema.NullOr(LogEntry),
@@ -152,7 +155,7 @@ export const GameMessage = UiSchema.TaggedEnum({
 
 export const GameEvents = UiSchema.TaggedEnum({
   Left: {},
-  CareerFinished: { won: Schema.Boolean },
+  CareerFinished: { won: Schema.Boolean, tallies: Tallies },
   /** Whoever mounts the match remembers the choice and passes it as `muted`. */
   ToggledSound: {}
 })

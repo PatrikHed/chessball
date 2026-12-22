@@ -1,5 +1,5 @@
 import { UiSchema } from "@effect/ui"
-import { Schema } from "effect"
+import { Effect, Schema } from "effect"
 import {
   CENTRE_X,
   CENTRE_Y,
@@ -24,6 +24,7 @@ import {
   type Ranges
 } from "./Piece.ts"
 import type { Level } from "./Rival.ts"
+import { Tallies } from "./Scorebook.ts"
 
 export const CAREER_ROUNDS = 8
 export const MAX_EXTRA_ORDERS = 3
@@ -155,7 +156,9 @@ export const Career = Schema.Struct({
   /** Whether a substitution can be used once each match. */
   substitution: Schema.Boolean,
   /** Draft rerolls left this run. */
-  rerolls: Schema.Number
+  rerolls: Schema.Number,
+  /** What the squad did in the matches so far. Older saves have none. */
+  tallies: Tallies.pipe(Schema.withDecodingDefaultKey(Effect.succeed({})))
 })
 export type Career = typeof Career.Type
 
@@ -171,7 +174,8 @@ export const newCareer = (options: {
   squad: options.squad,
   orders: 0,
   substitution: false,
-  rerolls: 1
+  rerolls: 1,
+  tallies: {}
 })
 
 export const mixSeeds = (...values: ReadonlyArray<number>): number => {
@@ -511,7 +515,8 @@ export const opponentSetup = (
     squad: lineUp(side),
     orders: 0,
     substitution: false,
-    rerolls: 0
+    rerolls: 0,
+    tallies: {}
   }
   const upgrades: Array<Upgrade> = []
   for (let level = 0; level < career.round; level++) {

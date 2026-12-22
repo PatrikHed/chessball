@@ -287,7 +287,8 @@ export const GameNoDeps = GameDef.make({
         case "FullTime":
           if ($.props.career !== undefined) {
             return $.emit(GameEvents.CareerFinished({
-              won: matchWinner(match) === "Ivory"
+              won: matchWinner(match) === "Ivory",
+              tallies: $.model.book.tallies
             }))
           }
           // The dice have moved on since the last match began, so this is a new one.

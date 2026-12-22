@@ -21,7 +21,7 @@ test("a career starts, drafts an upgrade and ends after the last round", () =>
     expect(story.model.seed).toBe(matchSeed(story.model.career!))
 
     for (let round = 0; round < CAREER_ROUNDS - 1; round++) {
-      story.send(AppMessage.CareerFinished({ won: true }))
+      story.send(AppMessage.CareerFinished({ won: true, tallies: {} }))
       expect(story.model.seed).toBeNull()
       expect(story.model.career?.pending).toBe(true)
       expect(story.model.draft?.options).toHaveLength(3)
@@ -39,8 +39,8 @@ test("a career starts, drafts an upgrade and ends after the last round", () =>
       expect(story.model.draft).toBeNull()
     }
 
-    story.send(AppMessage.CareerFinished({ won: true }))
-    expect(story.model.over).toEqual({ won: true, cleared: CAREER_ROUNDS })
+    story.send(AppMessage.CareerFinished({ won: true, tallies: {} }))
+    expect(story.model.over).toMatchObject({ won: true, cleared: CAREER_ROUNDS })
     expect(story.model.career).toBeNull()
   }))))
 
@@ -53,7 +53,7 @@ test("a career draft can be rerolled once per run", () =>
         DrawSeed,
         AppMessage.CompletedDrawSeed({ seed: 1234, forCareer: true })
       )
-      .send(AppMessage.CareerFinished({ won: true }))
+      .send(AppMessage.CareerFinished({ won: true, tallies: {} }))
     const offer = story.model.draft!.options
     expect(story.model.career?.rerolls).toBe(1)
     story.send(AppMessage.ClickedReroll())
@@ -72,7 +72,42 @@ test("losing in a career ends the run with the matches won", () =>
         DrawSeed,
         AppMessage.CompletedDrawSeed({ seed: 99, forCareer: true })
       )
-      .send(AppMessage.CareerFinished({ won: false }))
-    expect(story.model.over).toEqual({ won: false, cleared: 0 })
+      .send(AppMessage.CareerFinished({ won: false, tallies: {} }))
+    expect(story.model.over).toMatchObject({ won: false, cleared: 0 })
     expect(story.model.career).toBeNull()
+  }))))
+
+test("the end of a run adds up what the squad did in every match", () =>
+  Effect.runPromise(Effect.scoped(Effect.gen(function*() {
+    const nothing = {
+      goals: 0,
+      assists: 0,
+      passes: 0,
+      tackles: 0,
+      interceptions: 0,
+      saves: 0
+    }
+    const story = yield* Story.make(App, {})
+    story.send(AppMessage.PickedMode({ mode: "Career" }))
+      .send(AppMessage.ClickedStartCareer())
+      .resolve(
+        DrawSeed,
+        AppMessage.CompletedDrawSeed({ seed: 99, forCareer: true })
+      )
+      .send(AppMessage.CareerFinished({
+        won: true,
+        tallies: {
+          "Ivory/queen": { ...nothing, goals: 2 },
+          "Ebony/queen": { ...nothing, goals: 1 }
+        }
+      }))
+      .send(AppMessage.CareerFinished({
+        won: false,
+        tallies: { "Ivory/queen": { ...nothing, goals: 1, tackles: 1 } }
+      }))
+    expect(story.model.over?.tallies).toEqual({
+      "Ivory/queen": { ...nothing, goals: 3, tackles: 1 }
+    })
+    expect(story.model.over?.squad.some(({ id }) => id === "Ivory/queen"))
+      .toBe(true)
   }))))

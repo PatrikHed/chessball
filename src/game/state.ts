@@ -9,6 +9,7 @@ import {
   playSeeded,
   type Step
 } from "../domain/Rules.ts"
+import { emptyScorebook, record } from "../domain/Scorebook.ts"
 import { describe } from "./commentary.ts"
 import type {
   ActionOutcome,
@@ -43,6 +44,7 @@ export const startGame = (options: {
       ? {}
       : { ebony: options.opponentSquad })
   }),
+  book: emptyScorebook,
   selected: null,
   cursor: null,
   aim: "Run",
@@ -309,9 +311,12 @@ export const advance = (model: GameModel, step: Step): {
   const advanced: GameModel = {
     ...model,
     match,
+    book: record(model.book, match, events),
     selected: next?.id ?? null,
     aim: "Run",
-    past: sameTurn && !rolled ? [...model.past, before] : [],
+    past: sameTurn && !rolled
+      ? [...model.past, { match: before, book: model.book }]
+      : [],
     log: [...said.toReversed(), ...model.log].slice(0, LOG_LENGTH),
     headline: said.findLast(({ tone }) => tone !== "plain") ??
       (events.some(({ _tag }) => _tag === "StartedTurn") ? model.headline : null),
@@ -333,10 +338,10 @@ export const advance = (model: GameModel, step: Step): {
 }
 
 export const undo = (model: GameModel): GameModel => {
-  const match = model.past.at(-1)
-  return match === undefined ? model : {
+  const before = model.past.at(-1)
+  return before === undefined ? model : {
     ...model,
-    match,
+    ...before,
     past: model.past.slice(0, -1),
     selected: null,
     aim: "Run",

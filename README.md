@@ -18,6 +18,8 @@ Keeper's reach or Captain's armband rally, give the King Long passer, unlock a
 substitution, move a Pawn closer to promotion, extend a piece's range, let it
 act twice a turn, replace a piece, or merge two pieces' moves into one. A loss ends
 the run; level matches are settled on penalties, and progress is saved in the browser.
+When a run ends you see its top scorer, assister, passer, tackler, interceptor and
+keeper.
 
 To run it yourself:
 
@@ -68,7 +70,7 @@ The same rules, with a chart for every piece, are under "How to play" in the gam
 
 | Path | Holds |
 | --- | --- |
-| `src/domain` | The game without a screen: board, pieces, match, rules, career upgrades and the computer player |
+| `src/domain` | The game without a screen: board, pieces, match, rules, career upgrades, scorebook and the computer player |
 | `src/game` | The match as an Effect UI component: model, messages, update and views |
 | `src/App.ts` | The set-up screen, which mounts the match |
 | `scripts/simulate.ts` | Plays the computer against itself, for balancing |

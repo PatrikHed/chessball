@@ -837,7 +837,16 @@ button:disabled { cursor: default; }
 .pick-traits { font-size: 0.78rem; color: var(--gold); }
 .career-applied { display: grid; gap: 1rem; justify-items: start; padding: 1.5rem; border-radius: 10px; background: var(--dusk); box-shadow: inset 0 0 0 1px var(--line); max-width: 46rem; }
 .career-applied-text { font: 600 1.5rem/1.25 var(--display); }
-.career-over { display: grid; gap: 1rem; justify-items: start; max-width: 46rem; }
+.career-over { display: grid; gap: 1rem; justify-items: start; }
+.run-stats { display: grid; gap: 0.75rem; width: 100%; margin: 1rem 0; }
+.run-stats h2 { font-size: 1.8rem; }
+.awards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); gap: 0.75rem; margin: 0; padding: 0; list-style: none; }
+.award { display: flex; align-items: center; gap: 1rem; padding: 1rem 1.1rem; border-radius: 10px; background: var(--dusk); box-shadow: inset 0 0 0 1px var(--line); }
+.award-figure { flex: none; width: 4rem; height: 4rem; }
+.award-text { display: grid; gap: 0.15rem; min-width: 0; }
+.award-title { font-size: 0.9rem; color: var(--gold); }
+.award-name { font: 600 1.55rem/1.1 var(--display); }
+.award-count { color: var(--haze); font-variant-numeric: tabular-nums; }
 
 /* Rulebook ------------------------------------------------------------------ */
 

@@ -18,7 +18,13 @@ import {
   upgradeTitle
 } from "./domain/Career.ts"
 import { minutesPerTurn, Pace } from "./domain/Match.ts"
-import { Kind, lineUp, otherKindsOf } from "./domain/Piece.ts"
+import { Kind, lineUp, otherKindsOf, Piece } from "./domain/Piece.ts"
+import {
+  addTallies,
+  leadersIn,
+  type Tally,
+  Tallies
+} from "./domain/Scorebook.ts"
 import { Game } from "./game/Game.ts"
 import { Opponent } from "./game/GameDef.ts"
 import { Glyph, UpgradeIcon } from "./game/views/Icons.ts"
@@ -36,7 +42,9 @@ type Draft = typeof Draft.Type
 
 const Outcome = Schema.Struct({
   won: Schema.Boolean,
-  cleared: Schema.Number
+  cleared: Schema.Number,
+  squad: Schema.Array(Piece),
+  tallies: Tallies
 })
 type Outcome = typeof Outcome.Type
 
@@ -55,7 +63,7 @@ export const AppMessage = UiSchema.TaggedEnum({
   ClickedNextMatch: {},
   ClickedAbandonCareer: {},
   ClickedBackToSetup: {},
-  CareerFinished: { won: Schema.Boolean },
+  CareerFinished: { won: Schema.Boolean, tallies: Tallies },
   LeftGame: {},
   ToggledSound: {}
 })
@@ -399,6 +407,52 @@ const draftScreen = AppDef.fragment((
   )
 })
 
+const awards: ReadonlyArray<
+  readonly [feat: keyof Tally, title: string, one: string, many: string]
+> = [
+  ["goals", "Top scorer", "goal", "goals"],
+  ["assists", "Top assister", "assist", "assists"],
+  ["passes", "Best passer", "completed pass", "completed passes"],
+  ["tackles", "Best tackler", "tackle", "tackles"],
+  ["interceptions", "Best interceptor", "interception", "interceptions"],
+  ["saves", "Safest hands", "save", "saves"]
+]
+
+const namesOf = (pieces: ReadonlyArray<Piece>): string =>
+  pieces.length > 2
+    ? `${pieces[0]!.name} and ${pieces.length - 1} others`
+    : pieces.map(({ name }) => name).join(" and ")
+
+const awardList = AppDef.fragment((h, { squad, tallies }: Outcome) =>
+  h.section.class("run-stats").attr("aria-labelledby", "run-stats-title")
+    .children(
+      h.h2.attr("id", "run-stats-title").children("Best of the run"),
+      h.ul.class("awards").children(
+        awards.map(([feat, title, one, many]) => {
+          const { count, pieces } = leadersIn(squad, tallies, feat)
+          const best = pieces[0]
+          return h.li.key(feat).class("award").children(
+            h.span.class("award-figure", "piece-ivory").children(
+              best !== undefined &&
+                Figure(h, best.kind, best.side, otherKindsOf(best))
+            ),
+            h.span.class("award-text").children(
+              h.span.class("award-title").children(title),
+              h.span.class("award-name").children(
+                best === undefined ? "Nobody" : namesOf(pieces)
+              ),
+              h.span.class("award-count").children(
+                `${count} ${count === 1 ? one : many}${
+                  pieces.length > 1 ? " each" : ""
+                }`
+              )
+            )
+          )
+        })
+      )
+    )
+)
+
 const overScreen = AppDef.fragment((
   h,
   over: Outcome
@@ -412,6 +466,7 @@ const overScreen = AppDef.fragment((
           ? `You won all ${CAREER_ROUNDS} matches and built a squad worth remembering.`
           : `You won ${over.cleared} of ${CAREER_ROUNDS} matches before the run ended.`
       ),
+      awardList(h, over),
       h.button.attr("type", "button").class(
         "button button-primary button-large"
       ).on("click", AppMessage.ClickedBackToSetup()).children(
@@ -567,16 +622,18 @@ export const App = AppDef.make({
     },
     ClickedBackToSetup: ($) =>
       $.evolve({ seed: null, draft: null, over: null }),
-    CareerFinished: ($, { won }) => {
+    CareerFinished: ($, { won, tallies: played }) => {
       const { career } = $.model
       if (career === null) return $.model
+      const { squad } = career
+      const tallies = addTallies(career.tallies, played, squad)
       if (!won) {
         clearCareer()
         return $.evolve({
           career: null,
           seed: null,
           draft: null,
-          over: { won: false, cleared: career.round }
+          over: { won: false, cleared: career.round, squad, tallies }
         })
       }
       if (career.round + 1 >= CAREER_ROUNDS) {
@@ -585,14 +642,15 @@ export const App = AppDef.make({
           career: null,
           seed: null,
           draft: null,
-          over: { won: true, cleared: CAREER_ROUNDS }
+          over: { won: true, cleared: CAREER_ROUNDS, squad, tallies }
         })
       }
       const completedRound = career.round
       const next = {
         ...career,
         round: career.round + 1,
-        pending: true
+        pending: true,
+        tallies
       }
       saveCareer(next)
       return $.evolve({
@@ -644,7 +702,8 @@ export const App = AppDef.make({
             },
             onEmit: {
               Left: () => AppMessage.LeftGame(),
-              CareerFinished: ({ won }) => AppMessage.CareerFinished({ won }),
+              CareerFinished: ({ won, tallies }) =>
+                AppMessage.CareerFinished({ won, tallies }),
               ToggledSound: () => AppMessage.ToggledSound()
             }
           })

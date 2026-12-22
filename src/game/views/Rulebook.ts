@@ -1,11 +1,18 @@
 import {
   abilityNames,
   abilityTexts,
+  CAREER_ROUNDS,
   RangeName,
   rangeNames
 } from "../../domain/Career.ts"
 import { Ability, Kind, profiles } from "../../domain/Piece.ts"
 import { GameDef, GameMessage } from "../GameDef.ts"
+import {
+  abilityIconName,
+  Glyph,
+  rangeIconName,
+  type IconName
+} from "./Icons.ts"
 import { ChartLegend, PatternChart } from "./Panel.ts"
 import { Figure } from "./Token.ts"
 
@@ -18,7 +25,7 @@ const rules: ReadonlyArray<readonly [title: string, text: string]> = [
   ["One tackle a turn", "A tackle always wins the ball, and the piece that wins it can pass or shoot straight away. Whoever loses it is on the grass until after their next turn."],
   ["Promotion", "A Pawn that reaches the far line becomes a Queen for the rest of the match."],
   ["Keeper clearance", "A King holding the ball can clear it to a random empty square within two squares of the halfway line. Long passer replaces this with an aimed pass to a chosen square in that band, which opponents can cut out."],
-  ["Career upgrades", "In a career you play five matches against rising opposition. Win a match to draft one upgrade for a piece or the squad, and you can reroll one draft each run. A loss or draw ends the run. Replacing a piece keeps its special abilities; merging gives it both pieces' moves."]
+  ["Career upgrades", `In a career you play ${CAREER_ROUNDS} matches against rising opposition. Win a match to draft one upgrade for a piece or the squad, and you can reroll one draft each run. Opponents gain one random upgrade for every stage you have cleared. A loss or draw ends the run. Replacing a piece keeps its special abilities; merging gives it both pieces' moves.`]
 ]
 
 const keys: ReadonlyArray<readonly [key: string, does: string]> = [
@@ -61,38 +68,47 @@ export const rulebook = GameDef.fragment((h, open: boolean) =>
           )
         ),
         h.h3.class("rulebook-section").children("Upgrades"),
-        h.dl.class("keys").children(
+        h.dl.class("keys upgrades-key").children(
           Ability.literals.map((ability) =>
             h.div.children(
-              h.dt(abilityNames[ability]),
+              h.dt(
+                h.span.class("trait-icon").children(
+                  Glyph(h, abilityIconName(ability))
+                ),
+                abilityNames[ability]
+              ),
               h.dd(abilityTexts[ability])
             )
           ),
           RangeName.literals.map((range) =>
             h.div.children(
-              h.dt(`Extra ${rangeNames[range]}`),
+              h.dt(
+                h.span.class("trait-icon").children(
+                  Glyph(h, rangeIconName(range))
+                ),
+                `Extra ${rangeNames[range]}`
+              ),
               h.dd("One square more of that range.")
             )
           ),
-          h.div.children(
-            h.dt("Cannon shot"),
-            h.dd("Shots reach two squares further.")
-          ),
-          h.div.children(
-            h.dt("Extra order"),
-            h.dd("Your side gets one extra order every turn.")
-          ),
-          h.div.children(
-            h.dt("Substitution"),
-            h.dd("Swap two of your pieces' positions once each match.")
-          ),
-          h.div.children(
-            h.dt("Promotion path"),
-            h.dd("A Pawn starts closer to the far line.")
-          ),
-          h.div.children(
-            h.dt("Reroll"),
-            h.dd("Redraw the upgrade draft once per run.")
+          ...([
+            ["pawnPlus", "Extra pawn", "Add a Pawn to your squad."],
+            ["replace", "Replace", "Replace a piece with a random piece or a chosen kind."],
+            ["merge", "Merge", "Merge two pieces' moves and take their better stats."],
+            ["cannonShot", "Cannon shot", "Shots reach two squares further."],
+            ["extraOrder", "Extra order", "Your side gets one extra order every turn."],
+            ["substitution", "Substitution", "Swap two of your pieces' positions once each match."],
+            ["promotionPath", "Promotion path", "A Pawn starts closer to the far line."],
+            ["reroll", "Reroll", "Redraw the upgrade draft once per run."]
+          ] as ReadonlyArray<readonly [IconName, string, string]>).map(
+            ([icon, title, text]) =>
+              h.div.children(
+                h.dt(
+                  h.span.class("trait-icon").children(Glyph(h, icon)),
+                  title
+                ),
+                h.dd(text)
+              )
           )
         ),
         h.h3.class("rulebook-section").children("Keys"),

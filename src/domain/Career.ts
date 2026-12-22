@@ -16,6 +16,7 @@ import { Pace } from "./Match.ts"
 import {
   Ability,
   hasAbility,
+  lineUp,
   NO_RANGES,
   Piece,
   profiles,
@@ -23,14 +24,17 @@ import {
 } from "./Piece.ts"
 import type { Level } from "./Rival.ts"
 
-export const CAREER_ROUNDS = 5
+export const CAREER_ROUNDS = 8
 export const MAX_EXTRA_ORDERS = 3
 export const MAX_SHOT_RANGE = 4
 
 export const careerLevels: ReadonlyArray<Level> = [
   "Amateur",
+  "Amateur",
   "Professional",
   "Professional",
+  "Professional",
+  "Grandmaster",
   "Grandmaster",
   "Grandmaster"
 ]
@@ -467,6 +471,50 @@ export const upgradeText = (upgrade: Upgrade): string => {
     case "LongPasser":
       return "The King replaces their random clearance with an aimed pass to any square within two squares of the halfway line."
   }
+}
+
+export interface OpponentSetup {
+  readonly squad: ReadonlyArray<Piece>
+  readonly orders: number
+  readonly upgrades: ReadonlyArray<Upgrade>
+}
+
+export const opponentSetup = (
+  career: Pick<Career, "seed" | "pace" | "round">
+): OpponentSetup => {
+  const random = seededRandom(mixSeeds(career.seed, 0x0bb0))
+  let state: Career = {
+    seed: career.seed,
+    pace: career.pace,
+    round: 0,
+    pending: false,
+    squad: lineUp("Ebony"),
+    orders: 0,
+    substitution: false,
+    rerolls: 0
+  }
+  const upgrades: Array<Upgrade> = []
+  for (let level = 0; level < career.round; level++) {
+    const pool = allUpgrades().filter((upgrade) =>
+      upgrade._tag !== "Substitution" && validUpgrade(state, upgrade)
+    )
+    const upgrade = pickRandom(pool, random)
+    if (upgrade === undefined) break
+    const targets = eligibleTargets(state.squad, upgrade)
+    const chosenId = upgradeNeedsTarget(upgrade)
+      ? pickRandom(targets, random)?.id ?? null
+      : null
+    state = { ...state, round: level }
+    const applied = applyUpgrade(state, upgrade, chosenId)
+    state = {
+      ...state,
+      squad: applied.squad,
+      orders: applied.orders,
+      substitution: applied.substitution
+    }
+    upgrades.push(upgrade)
+  }
+  return { squad: state.squad, orders: state.orders, upgrades }
 }
 
 export const upgradeNeedsTarget = (upgrade: Upgrade): boolean =>

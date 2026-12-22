@@ -87,7 +87,9 @@ test("a career match carries extra orders and lets a substitution swap two piece
         rounds: 5,
         squad: lineUp("Ivory"),
         orders: 1,
-        substitution: true
+        substitution: true,
+        opponentSquad: lineUp("Ebony"),
+        opponentOrders: 0
       }
     }).pipe(
       Effect.map((story) => story.resolve(HtmlCommand.Focus, { found: true }))

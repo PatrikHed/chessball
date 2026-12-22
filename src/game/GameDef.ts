@@ -16,7 +16,9 @@ export const CareerProps = Schema.Struct({
   rounds: Schema.Number,
   squad: Schema.Array(Piece),
   orders: Schema.Number,
-  substitution: Schema.Boolean
+  substitution: Schema.Boolean,
+  opponentSquad: Schema.Array(Piece),
+  opponentOrders: Schema.Number
 })
 
 export const GameProps = Schema.Struct({

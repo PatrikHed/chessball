@@ -10,6 +10,7 @@ import {
   eligibleTargets,
   matchSeed,
   newCareer,
+  opponentSetup,
   Upgrade,
   upgradeNeedsTarget,
   upgradeOptions,
@@ -20,6 +21,7 @@ import { minutesPerTurn, Pace } from "./domain/Match.ts"
 import { Kind, lineUp } from "./domain/Piece.ts"
 import { Game } from "./game/Game.ts"
 import { Opponent } from "./game/GameDef.ts"
+import { Glyph, UpgradeIcon } from "./game/views/Icons.ts"
 import { Figure } from "./game/views/Token.ts"
 
 const Mode = Schema.Literals(["Quick", "Career"])
@@ -163,7 +165,7 @@ const setUp = AppDef.fragment((
         h.legend("Mode"),
         h.div.class("choices choices-mode").children(
           [["Quick", "Quick match", "One match, standard squads."] as const,
-            ["Career", "Career", "A gauntlet of five matches with upgrades."] as const]
+            ["Career", "Career", `A gauntlet of ${CAREER_ROUNDS} matches with upgrades.`] as const]
             .map(([value, title, text]) =>
               h.label.class("choice").children(
                 h.input.attrs({ type: "radio", name: "mode", value })
@@ -199,7 +201,7 @@ const setUp = AppDef.fragment((
           )
         )
         : h.p.class("setup-career-blurb").children(
-          "Five matches against rising opposition. Win a match to draft an upgrade for one of your pieces or your squad. A loss or draw ends the run."
+          `${CAREER_ROUNDS} matches against rising opposition. Win a match to draft an upgrade for one of your pieces or your squad; opponents gain one random upgrade for every stage you have cleared. A loss or draw ends the run.`
         ),
       h.fieldset.children(
         h.legend("Time control"),
@@ -262,6 +264,8 @@ const draftScreen = AppDef.fragment((
 ) => {
   const chosen = draft.chosen
   const cleared = career.round
+  const nextOpponent = opponentSetup(career)
+  const nextUpgrades = nextOpponent.upgrades.map(upgradeTitle).join(", ")
   return h.main.class("career-screen").children(
     h.div.class("career-head").children(
       h.div.children(
@@ -274,6 +278,11 @@ const draftScreen = AppDef.fragment((
             : chosen !== null
             ? "Choose a piece"
             : "Choose an upgrade"
+        ),
+        h.p.class("career-next").children(
+          `Next: ${careerLevel(career)} with ${career.round} random upgrade${
+            career.round === 1 ? "" : "s"
+          }${nextUpgrades.length > 0 ? `: ${nextUpgrades}` : ""}`
         )
       ),
       h.button.attr("type", "button").class("button button-quiet")
@@ -293,7 +302,10 @@ const draftScreen = AppDef.fragment((
       : chosen !== null
       ? h.section.class("draft-target").children(
         h.div.class("upgrade-card upgrade-chosen").children(
-          h.h2(upgradeTitle(chosen)),
+          h.div.class("upgrade-chosen-head").children(
+            UpgradeIcon(h, chosen),
+            h.h2(upgradeTitle(chosen))
+          ),
           h.p(upgradeText(chosen))
         ),
         h.div.class("piece-picker").children(
@@ -331,6 +343,7 @@ const draftScreen = AppDef.fragment((
           career.rerolls > 0 &&
             h.button.attr("type", "button").class("button button-quiet")
               .on("click", AppMessage.ClickedReroll()).children(
+                h.span.class("button-glyph").children(Glyph(h, "reroll")),
                 "Reroll draft"
               )
         ),
@@ -342,7 +355,12 @@ const draftScreen = AppDef.fragment((
             ).class("upgrade-card upgrade-option")
               .on("click", AppMessage.ClickedUpgrade({ upgrade }))
               .children(
-                h.span.class("upgrade-number").children(String(index + 1)),
+                h.span.class("upgrade-top").children(
+                  UpgradeIcon(h, upgrade),
+                  h.span.class("upgrade-number").children(
+                    String(index + 1)
+                  )
+                ),
                 h.span.class("upgrade-title").children(
                   upgradeTitle(upgrade)
                 ),
@@ -568,10 +586,14 @@ export const App = AppDef.make({
 
   head: () => [Head.title("Chess Ball")],
 
-  view: (h, model) =>
-    h.div.class("app").children(
+  view: (h, model) => {
+    const opponent = model.career === null
+      ? undefined
+      : opponentSetup(model.career)
+    return h.div.class("app").children(
       model.seed !== null
-        ? model.mode === "Career" && model.career !== null
+        ? model.mode === "Career" && model.career !== null &&
+            opponent !== undefined
           ? Game(h, {
             key: String(model.seed),
             props: {
@@ -583,7 +605,9 @@ export const App = AppDef.make({
                 rounds: CAREER_ROUNDS,
                 squad: model.career.squad,
                 orders: model.career.orders,
-                substitution: model.career.substitution
+                substitution: model.career.substitution,
+                opponentSquad: opponent.squad,
+                opponentOrders: opponent.orders
               }
             },
             onEmit: {
@@ -609,4 +633,5 @@ export const App = AppDef.make({
         ? overScreen(h, model.over)
         : setUp(h, model)
     )
+  }
 })

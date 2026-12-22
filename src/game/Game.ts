@@ -123,7 +123,9 @@ export const GameNoDeps = GameDef.make({
         : {
           squad: $.props.career.squad,
           orders: $.props.career.orders,
-          substitution: $.props.career.substitution
+          substitution: $.props.career.substitution,
+          opponentSquad: $.props.career.opponentSquad,
+          opponentOrders: $.props.career.opponentOrders
         })
     })).run(focusPitch),
 

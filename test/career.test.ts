@@ -7,6 +7,7 @@ import {
   eligibleTargets,
   matchSeed,
   newCareer,
+  opponentSetup,
   Upgrade,
   upgradeOptions,
   upgradeText,
@@ -222,5 +223,38 @@ describe("career upgrades", () => {
     const before = upgradeOptions(career, 0)
     const after = upgradeOptions({ ...career, rerolls: 0 }, 0)
     expect(after).not.toEqual(before)
+  })
+
+  test("a career lasts longer than five matches and the opponent grows", () => {
+    expect(CAREER_ROUNDS).toBeGreaterThan(5)
+    const career = start()
+    const none = opponentSetup({ ...career, round: 0 })
+    expect(none.upgrades).toHaveLength(0)
+    const two = opponentSetup({ ...career, round: 2 })
+    expect(two.upgrades).toHaveLength(2)
+    const four = opponentSetup({ ...career, round: 4 })
+    expect(four.upgrades).toHaveLength(4)
+    expect([...four.upgrades.slice(0, 2)]).toEqual([...two.upgrades])
+    expect(four.squad.every((piece) => piece.side === "Ebony")).toBe(true)
+    expect(four.squad.length).toBeGreaterThanOrEqual(8)
+    expect([
+      ...opponentSetup({ ...career, seed: career.seed + 1, round: 4 }).upgrades
+    ]).not.toEqual([...four.upgrades])
+  })
+
+  test("opponent upgrades play in the match with their extra pieces and orders", () => {
+    const career = start()
+    const setup = opponentSetup({ ...career, round: 4 })
+    const match = newMatch({
+      seed: 7,
+      pace: "Rapid",
+      ebony: setup.squad,
+      ebonyOrders: 5 + setup.orders
+    })
+    expect(match.pieces.filter((piece) => piece.side === "Ebony"))
+      .toHaveLength(setup.squad.length)
+    expect(match.orderLimits.Ebony).toBe(5 + setup.orders)
+    expect(new Set(match.pieces.map(({ tile }) => `${tile.x},${tile.y}`)).size)
+      .toBe(match.pieces.length)
   })
 })

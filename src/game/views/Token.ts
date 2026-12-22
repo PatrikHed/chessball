@@ -2,7 +2,7 @@ import type { Html } from "@effect/ui/html"
 import type { Kind, Piece } from "../../domain/Piece.ts"
 
 /** Chess silhouettes on a 100 × 100 square, standing on a table-football base. */
-const figures: Record<Kind, ReadonlyArray<string>> = {
+export const figures: Record<Kind, ReadonlyArray<string>> = {
   King: [
     "M46 4h8v8h8v7h-8v9h-8v-9h-8v-7h8z",
     "M50 31c15-11 33 1 23 18l-9 14H36L27 49c-10-17 8-29 23-18z",

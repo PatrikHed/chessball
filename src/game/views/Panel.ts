@@ -31,6 +31,12 @@ import {
 import { GameDef, type GameModel } from "../GameDef.ts"
 import { pieceAt, selectedPiece, targetAt } from "../state.ts"
 import type { Target } from "../targets.ts"
+import {
+  abilityIconName,
+  Glyph,
+  rangeIconName,
+  type IconName
+} from "./Icons.ts"
 import { Figure } from "./Token.ts"
 
 const offsetsOf = (pattern: Pattern): ReadonlyArray<Offset> =>
@@ -135,21 +141,30 @@ const condition = (match: Match, piece: Piece): string | null => {
   return null
 }
 
-const traitsOf = (piece: Piece): ReadonlyArray<{ readonly label: string; readonly text: string }> => [
+const traitsOf = (
+  piece: Piece
+): ReadonlyArray<{
+  readonly label: string
+  readonly text: string
+  readonly icon: IconName
+}> => [
   ...piece.abilities.map((ability) => ({
     label: abilityNames[ability],
-    text: abilityTexts[ability]
+    text: abilityTexts[ability],
+    icon: abilityIconName(ability)
   })),
   ...(Object.entries(rangeKeys) as ReadonlyArray<[keyof typeof rangeKeys, keyof Ranges]>)
     .filter(([, key]) => piece.ranges[key] > 0)
     .map(([name, key]) => ({
       label: `${rangeNames[name]} +${piece.ranges[key]}`,
-      text: `One square more of ${rangeNames[name]}.`
+      text: `One square more of ${rangeNames[name]}.`,
+      icon: rangeIconName(name)
     })),
   ...(piece.ranges.shot > 0
     ? [{
       label: `Cannon shot +${piece.ranges.shot}`,
-      text: "Its shots reach two squares further per Cannon shot."
+      text: "Its shots reach two squares further per Cannon shot.",
+      icon: "cannonShot" as const
     }]
     : [])
 ]
@@ -191,8 +206,11 @@ const pieceCard = GameDef.fragment((h, match: Match, piece: Piece) => {
       ),
       ChartLegend(h),
       traits.length > 0 && h.ul.class("traits").children(
-        traits.map(({ label, text }) =>
-          h.li.class("trait").attr("title", text).children(label)
+        traits.map(({ icon, label, text }) =>
+          h.li.class("trait").attr("title", text).children(
+            h.span.class("trait-icon").children(Glyph(h, icon)),
+            label
+          )
         )
       ),
       h.p.class("card-note").children(state ?? profiles[piece.kind].summary)

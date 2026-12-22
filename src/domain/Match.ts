@@ -1,6 +1,16 @@
 import { UiSchema } from "@effect/ui"
 import { Schema } from "effect"
-import { CENTRE_X, CENTRE_Y, opponent, Side, Tile } from "./Board.ts"
+import {
+  CENTRE_X,
+  CENTRE_Y,
+  distance,
+  indexOf,
+  onBoard,
+  opponent,
+  Side,
+  Tile,
+  tiles
+} from "./Board.ts"
 import { kickerOf, lineUp, Piece } from "./Piece.ts"
 
 export const ORDERS_PER_TURN = 5
@@ -64,23 +74,42 @@ export type Match = typeof Match.Type
 /** Puts everyone back in formation with the ball at the kicking striker's feet. */
 export const kickOff = (match: Match, side: Side): Match => {
   const taker = kickerOf(side)
+  const roster = (["Ivory", "Ebony"] as const).flatMap((team) => {
+    const current = match.pieces.filter((piece) => piece.side === team)
+    return current.length > 0 ? current : lineUp(team)
+  })
+  const order = [
+    ...roster.filter((piece) => piece.id === taker),
+    ...roster.filter((piece) => piece.id !== taker)
+  ]
+  const taken = new Set<number>()
+  const places = new Map<string, Tile>()
+  for (const piece of order) {
+    const wanted = piece.id === taker
+      ? { x: CENTRE_X, y: CENTRE_Y }
+      : piece.anchor
+    let tile = wanted
+    if (!onBoard(tile.x, tile.y) || taken.has(indexOf(tile))) {
+      tile = [...tiles]
+        .filter((candidate) => !taken.has(indexOf(candidate)))
+        .sort((a, b) => distance(a, wanted) - distance(b, wanted))[0]!
+    }
+    taken.add(indexOf(tile))
+    places.set(piece.id, tile)
+  }
   return {
     ...match,
-    pieces: (["Ivory", "Ebony"] as const).flatMap((team) => {
-      const current = match.pieces.filter((piece) => piece.side === team)
-      const squad = current.length > 0 ? current : lineUp(team)
-      return squad.map((piece) => ({
-        ...piece,
-        ran: false,
-        ranAgain: false,
-        played: false,
-        playedAgain: false,
-        tackledExtra: false,
-        captainUsed: false,
-        downUntil: 0,
-        tile: piece.id === taker ? { x: CENTRE_X, y: CENTRE_Y } : piece.anchor
-      }))
-    }),
+    pieces: roster.map((piece) => ({
+      ...piece,
+      ran: false,
+      ranAgain: false,
+      played: false,
+      playedAgain: false,
+      tackledExtra: false,
+      captainUsed: false,
+      downUntil: 0,
+      tile: places.get(piece.id)!
+    })),
     ball: Ball.Held({ by: taker }),
     side,
     orders: match.orderLimits[side],
@@ -94,13 +123,15 @@ export const newMatch = (options: {
   readonly pace: Pace
   readonly firstKickOff?: Side
   readonly ivory?: ReadonlyArray<Piece>
+  readonly ebony?: ReadonlyArray<Piece>
   readonly ivoryOrders?: number
+  readonly ebonyOrders?: number
   readonly ivorySubstitutions?: number
 }): Match => {
   const firstKickOff = options.firstKickOff ?? "Ivory"
   const orderLimits = {
     Ivory: options.ivoryOrders ?? ORDERS_PER_TURN,
-    Ebony: ORDERS_PER_TURN
+    Ebony: options.ebonyOrders ?? ORDERS_PER_TURN
   }
   const substitutionsLeft = {
     Ivory: options.ivorySubstitutions ?? 0,
@@ -109,7 +140,7 @@ export const newMatch = (options: {
   return kickOff({
     pieces: [
       ...(options.ivory ?? lineUp("Ivory")).map((piece) => ({ ...piece })),
-      ...lineUp("Ebony")
+      ...(options.ebony ?? lineUp("Ebony")).map((piece) => ({ ...piece }))
     ],
     ball: Ball.Held({ by: kickerOf(firstKickOff) }),
     side: firstKickOff,

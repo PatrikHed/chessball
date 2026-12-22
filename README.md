@@ -9,8 +9,9 @@ in Fire Emblem: pick a piece, see what it can do and at what odds, then commit.
 Play against the computer at three levels, or against a friend on one screen:
 **[chessball.rutdal.se](https://chessball.rutdal.se)**
 
-There is also a **career**: five matches against rising opposition, drafting an
-upgrade after every win (with one draft reroll per run). Add an extra pawn or an
+There is also a **career**: eight matches against rising opposition that gains
+one random upgrade for every stage you have cleared, drafting an upgrade after
+every win (with one draft reroll per run). Add an extra pawn or an
 extra order a turn, give a piece a side-step, back-step, checkers jump,
 off-the-ball tackle, Dribbler/Garrincha dodge, Tireless tackling, Cannon shot,
 Keeper's reach or Captain's armband rally, give the King Long passer, unlock a

@@ -15,13 +15,19 @@ export const startGame = (options: {
   readonly squad?: ReadonlyArray<Piece>
   readonly orders?: number
   readonly substitution?: boolean
+  readonly opponentSquad?: ReadonlyArray<Piece>
+  readonly opponentOrders?: number
 }): GameModel => ({
   match: newMatch({
     seed: options.seed,
     pace: options.pace,
     ivoryOrders: ORDERS_PER_TURN + (options.orders ?? 0),
+    ebonyOrders: ORDERS_PER_TURN + (options.opponentOrders ?? 0),
     ivorySubstitutions: options.substitution === true ? 1 : 0,
-    ...(options.squad === undefined ? {} : { ivory: options.squad })
+    ...(options.squad === undefined ? {} : { ivory: options.squad }),
+    ...(options.opponentSquad === undefined
+      ? {}
+      : { ebony: options.opponentSquad })
   }),
   selected: null,
   cursor: null,

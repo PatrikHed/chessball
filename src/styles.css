@@ -71,6 +71,8 @@ button:disabled { cursor: default; }
 .figure-cut { fill: none; stroke-width: 4.5; stroke-linecap: round; }
 .piece-ivory .figure-eye { fill: var(--ivory-ink); stroke: none; }
 .piece-ebony .figure-eye { fill: var(--ebony-ink); stroke: none; }
+.figure-badge-disc { fill: var(--night); stroke: var(--gold); stroke-width: 2.5; }
+.figure-badge-piece { fill: var(--ivory); stroke: var(--ivory-ink); stroke-width: 6; stroke-linejoin: round; paint-order: stroke; }
 
 /* Set-up ----------------------------------------------------------------- */
 

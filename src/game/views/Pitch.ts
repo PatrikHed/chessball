@@ -24,7 +24,7 @@ import {
   type GameModel,
   PitchRef
 } from "../GameDef.ts"
-import type { Piece } from "../../domain/Piece.ts"
+import { otherKindsOf, type Piece } from "../../domain/Piece.ts"
 import {
   isRivalTurn,
   pieceAt,
@@ -255,11 +255,13 @@ export const pitch = GameDef.fragment((h, model: GameModel) => {
                 "in-check"
             ).style({ ...at(piece.tile), ...(motion?.vars ?? {}) }).children(
               motion === null || action === null
-                ? Figure(h, piece.kind, piece.side)
+                ? Figure(h, piece.kind, piece.side, otherKindsOf(piece))
                 : h.div.key(`motion-${action.id}`).class(
                   "piece-motion",
                   motion.className
-                ).children(Figure(h, piece.kind, piece.side))
+                ).children(
+                  Figure(h, piece.kind, piece.side, otherKindsOf(piece))
+                )
             )
           }),
           h.div.key("ball").class(

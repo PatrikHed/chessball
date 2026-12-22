@@ -18,7 +18,7 @@ import {
   upgradeTitle
 } from "./domain/Career.ts"
 import { minutesPerTurn, Pace } from "./domain/Match.ts"
-import { Kind, lineUp } from "./domain/Piece.ts"
+import { Kind, lineUp, otherKindsOf } from "./domain/Piece.ts"
 import { Game } from "./game/Game.ts"
 import { Opponent } from "./game/GameDef.ts"
 import { Glyph, UpgradeIcon } from "./game/views/Icons.ts"
@@ -317,7 +317,9 @@ const draftScreen = AppDef.fragment((
                 h.span.class(
                   "pick-figure",
                   `piece-${piece.side.toLowerCase()}`
-                ).children(Figure(h, piece.kind, piece.side)),
+                ).children(
+                  Figure(h, piece.kind, piece.side, otherKindsOf(piece))
+                ),
                 h.span.class("pick-name").children(piece.name),
                 h.span.class("pick-kind").children(
                   piece.kinds.join(" + ")

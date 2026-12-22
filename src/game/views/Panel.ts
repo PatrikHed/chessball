@@ -10,6 +10,7 @@ import {
   movePatternsFor,
   NO_RANGES,
   type Offset,
+  otherKindsOf,
   passPatternsFor,
   type Pattern,
   type Piece,
@@ -178,7 +179,7 @@ const pieceCard = GameDef.fragment((h, match: Match, piece: Piece) => {
     .attr("aria-label", piece.name).children(
       h.div.class("card-head").children(
         h.div.class("portrait", `piece-${piece.side.toLowerCase()}`).children(
-          Figure(h, piece.kind, piece.side)
+          Figure(h, piece.kind, piece.side, otherKindsOf(piece))
         ),
         h.div(
           h.h2(piece.name),

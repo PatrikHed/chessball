@@ -14,7 +14,7 @@ import {
   upgradeTitle
 } from "../src/domain/Career.ts"
 import { newMatch } from "../src/domain/Match.ts"
-import { lineUp, profiles } from "../src/domain/Piece.ts"
+import { lineUp, otherKindsOf, profiles } from "../src/domain/Piece.ts"
 import { pieceById } from "../src/domain/Rules.ts"
 
 const start = () =>
@@ -42,6 +42,19 @@ describe("career upgrades", () => {
       )
     })
     expect(summary).toContain("Knight")
+  })
+
+  test("a merged piece lists the other kinds it can act as", () => {
+    const career = start()
+    const { squad } = applyUpgrade(
+      career,
+      Upgrade.Merge({ target: "Chosen", kind: "Queen" }),
+      "Ivory/knight-l"
+    )
+    const merged = squad.find((piece) => piece.id === "Ivory/knight-l")!
+    expect(otherKindsOf(merged)).toEqual(["Queen"])
+    const rook = squad.find((piece) => piece.id === "Ivory/rook")!
+    expect(otherKindsOf(rook)).toEqual([])
   })
 
   test("replacing changes the piece and keeps its special upgrades", () => {

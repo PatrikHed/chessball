@@ -194,6 +194,10 @@ export const hasAbility = (
   ability: Ability
 ): boolean => piece.abilities.includes(ability)
 
+/** The other kinds a merged piece can act as. */
+export const otherKindsOf = (piece: Piece): ReadonlyArray<Kind> =>
+  piece.kinds.filter((kind) => kind !== piece.kind)
+
 const extendedOffsets = (
   offsets: ReadonlyArray<Offset>,
   bonus: number

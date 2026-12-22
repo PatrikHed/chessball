@@ -34,7 +34,55 @@ export const figures: Record<Kind, ReadonlyArray<string>> = {
   ]
 }
 
-export const Figure = <M>(h: Html.H<M>, kind: Kind, side: Piece["side"]) =>
+const knightMirror = (kind: Kind, side: Piece["side"]) =>
+  kind === "Knight" && side === "Ivory"
+    ? { transform: "translate(106 0) scale(-1 1)" }
+    : {}
+
+const badgeGeometry = (index: number, count: number) => {
+  const r = count === 1 ? 16 : count === 2 ? 13 : count === 3 ? 10 : 8
+  const gap = 2
+  return {
+    cx: 94 - r - index * (2 * r + gap),
+    cy: 94 - r,
+    r,
+    scale: r / 65
+  }
+}
+
+const Badge = <M>(
+  h: Html.H<M>,
+  other: Kind,
+  side: Piece["side"],
+  index: number,
+  count: number
+) => {
+  const { cx, cy, r, scale } = badgeGeometry(index, count)
+  return h.g.attrs({ class: "figure-badge" }).children(
+    h.circle.attrs({
+      class: "figure-badge-disc",
+      cx: String(cx),
+      cy: String(cy),
+      r: String(r)
+    }),
+    h.g.attrs({
+      class: "figure-badge-piece",
+      transform:
+        `translate(${cx} ${cy}) scale(${scale}) translate(-50 -50)`
+    }).children(
+      h.g.attrs(knightMirror(other, side)).children(
+        ...figures[other].map((d) => h.path.attrs({ d }))
+      )
+    )
+  )
+}
+
+export const Figure = <M>(
+  h: Html.H<M>,
+  kind: Kind,
+  side: Piece["side"],
+  otherKinds: ReadonlyArray<Kind> = []
+) =>
   h.svg.class("figure").attrs({ viewBox: "0 0 100 100", "aria-hidden": "true" })
     .children(
       h.ellipse.attrs({
@@ -46,15 +94,15 @@ export const Figure = <M>(h: Html.H<M>, kind: Kind, side: Piece["side"]) =>
       }),
       h.g.attrs({
         class: "figure-body",
-        // The knight looks the way its side attacks.
-        ...(kind === "Knight" && side === "Ivory"
-          ? { transform: "translate(106 0) scale(-1 1)" }
-          : {})
+        ...knightMirror(kind, side)
       }).children(
         ...figures[kind].map((d) => h.path.attr("d", d)),
         kind === "Bishop" &&
           h.path.attrs({ class: "figure-cut", d: "M56 28L45 44" }),
         kind === "Knight" &&
           h.circle.attrs({ class: "figure-eye", cx: "53", cy: "34", r: "3" })
+      ),
+      ...otherKinds.map((other, index) =>
+        Badge(h, other, side, index, otherKinds.length)
       )
     )

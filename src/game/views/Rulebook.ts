@@ -30,6 +30,7 @@ const rules: ReadonlyArray<readonly [title: string, text: string]> = [
 ]
 
 const keys: ReadonlyArray<readonly [key: string, does: string]> = [
+  ["Click or drag", "Send a piece to a square"],
   ["Arrows, Enter", "Move the cursor and choose"],
   ["N", "Next piece with something to do"],
   ["P", "Swap between running and passing into space"],

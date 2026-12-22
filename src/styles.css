@@ -179,7 +179,10 @@ button:disabled { cursor: default; }
 
 .tile::after { content: ""; position: absolute; inset: 3px; border-radius: 5px; pointer-events: none; }
 .in-danger { background-image: repeating-linear-gradient(45deg, rgb(255 60 40 / 0.5) 0 3px, transparent 3px 9px); }
+/* A finger on one of these drags the piece. Anywhere else it scrolls the page. */
+.is-draggable { cursor: grab; touch-action: none; }
 [class*="can-"] { cursor: pointer; }
+.is-holding .tile { cursor: grabbing; }
 .can-run::after { background: rgb(127 208 255 / 0.62); box-shadow: inset 0 0 0 2px #d9f2ff; }
 .can-pass::after { background: rgb(255 204 61 / 0.55); box-shadow: inset 0 0 0 3px #fff0b8; }
 .can-shoot::after { background: rgb(255 255 255 / 0.7); box-shadow: inset 0 0 0 3px white; }
@@ -207,7 +210,7 @@ button:disabled { cursor: default; }
   --push-x: calc(var(--dir-x, 0) * 18%);
   --push-y: calc(var(--dir-y, 0) * 18%);
   padding: calc(var(--t) * 0.03);
-  transition: transform 340ms cubic-bezier(0.3, 0.7, 0.3, 1);
+  transition: transform 340ms cubic-bezier(0.3, 0.7, 0.3, 1), translate 340ms cubic-bezier(0.3, 0.7, 0.3, 1);
 }
 .piece, .ball {
   --start-x: calc(var(--start-dx, 0) * var(--t));
@@ -216,6 +219,8 @@ button:disabled { cursor: default; }
   --via-y: calc(var(--via-dy, 0) * var(--t));
 }
 .piece.is-staged, .ball.is-staged { transition: none; }
+/* Follows the hand. Let go, it glides on from there to its square. */
+.piece.is-dragging, .ball.is-dragging { z-index: 4; translate: var(--drag-x, 0) var(--drag-y, 0); transition: none; }
 .piece .figure { transition: rotate 220ms ease-out, translate 160ms ease-out, filter 200ms; transform-origin: 50% 84%; }
 .piece-motion { width: 100%; height: 100%; }
 .piece.is-selected .figure { translate: 0 -9%; }
@@ -355,7 +360,7 @@ button:disabled { cursor: default; }
   100% { transform: none; }
 }
 
-.ball { transition: transform 360ms cubic-bezier(0.25, 0.6, 0.3, 1); }
+.ball { transition: transform 360ms cubic-bezier(0.25, 0.6, 0.3, 1), translate 360ms cubic-bezier(0.25, 0.6, 0.3, 1); }
 .ball-skin, .fx-ball {
   position: absolute;
   width: 32%;

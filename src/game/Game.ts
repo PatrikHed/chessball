@@ -3,7 +3,7 @@ import { HtmlCommand, HtmlSubscription } from "@effect/ui/html"
 import { Layer } from "effect"
 import { HEIGHT, sameTile, WIDTH } from "../domain/Board.ts"
 import { matchWinner } from "../domain/Match.ts"
-import { canClear, canRally, isDown, Step } from "../domain/Rules.ts"
+import { canClear, canRally, isDown, pieceById, Step } from "../domain/Rules.ts"
 import {
   type Direction,
   GameDef,
@@ -157,6 +157,35 @@ const chooseTile = GameDef.update("ClickedTile", ($, { tile }) => {
   )
 })
 
+/**
+ * Moves the cursor. A held piece that leaves its square is being dragged, not
+ * clicked, so it is selected and its squares light up.
+ */
+const hoverTile = GameDef.update("HoveredTile", ($, { tile }) => {
+  const { dragging, match, selected } = $.model
+  const held = dragging === null ? undefined : pieceById(match, dragging)
+  return held === undefined || held.id === selected || sameTile(held.tile, tile)
+    ? $.evolve({ cursor: tile })
+    : $.combine(
+      ($) => $.evolve({ cursor: tile, selected: held.id, aim: "Run" }),
+      selectSound
+    )
+})
+
+/** Lets go of a held piece. On its own square that was a click, which follows. */
+const releaseOnTile = GameDef.update("ReleasedOnTile", ($, { tile }) => {
+  const { dragging, match } = $.model
+  if (dragging === null) return $.model
+  const held = pieceById(match, dragging)
+  // The odds were on show all through the drag, so letting go takes them.
+  const target = held === undefined || sameTile(held.tile, tile)
+    ? undefined
+    : targetAt($.model, tile)
+  return target === undefined
+    ? $.evolve({ dragging: null })
+    : $.combine(playing(target.step))
+})
+
 /** The game without its rival, so that a test can provide a scripted one. */
 export const GameNoDeps = GameDef.make({
   init: ($) => {
@@ -177,9 +206,18 @@ export const GameNoDeps = GameDef.make({
   },
 
   update: {
-    HoveredTile: ($, { tile }) => $.evolve({ cursor: tile }),
+    HoveredTile: hoverTile,
     LeftPitch: ($) => $.evolve({ cursor: null }),
     ClickedTile: chooseTile,
+    PressedTile: ($, { tile }) => {
+      const held = isRivalTurn($.model, $.props.opponent) ||
+          $.model.match.status._tag !== "Playing" || $.model.substituting
+        ? undefined
+        : readyPieces($.model).find((piece) => sameTile(piece.tile, tile))
+      return $.evolve({ dragging: held?.id ?? null })
+    },
+    ReleasedOnTile: releaseOnTile,
+    CancelledDrag: ($) => $.evolve({ dragging: null }),
     PressedArrow: ($, { direction }) => {
       const [dx, dy] = offsets[direction]
       const from = $.model.cursor ?? selectedPiece($.model)?.tile ??
@@ -194,6 +232,7 @@ export const GameNoDeps = GameDef.make({
     PressedEscape: ($) =>
       $.evolve({
         selected: null,
+        dragging: null,
         aim: "Run",
         substituting: false,
         substituteFirst: null
@@ -316,7 +355,12 @@ export const GameNoDeps = GameDef.make({
     CompletedFocusPitch: ($) => $.model
   },
 
-  subscriptions: () => [
+  subscriptions: ({ model }) => [
+    // A square hears a release on it first. These catch one anywhere else.
+    model.dragging !== null &&
+    HtmlSubscription.onDocument("pointerup", GameMessage.CancelledDrag()),
+    model.dragging !== null &&
+    HtmlSubscription.onDocument("pointercancel", GameMessage.CancelledDrag()),
     HtmlSubscription.shortcuts([
       { key: "Escape", message: GameMessage.PressedEscape() },
       { key: "n", message: GameMessage.RequestedNextPiece() },

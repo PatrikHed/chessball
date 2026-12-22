@@ -93,7 +93,9 @@ export const GameAction = Schema.Struct({
   via: Schema.NullOr(Tile),
   jumped: Schema.NullOr(Schema.String),
   traits: Schema.Array(MoveTrait),
-  carried: Schema.Boolean
+  carried: Schema.Boolean,
+  /** The player's hand already took the piece there, so a run needs no replay. */
+  dragged: Schema.Boolean
 })
 export type GameAction = typeof GameAction.Type
 
@@ -102,6 +104,8 @@ export const GameModel = Schema.Struct({
   /** Who has done what this match. */
   book: Scorebook,
   selected: Schema.NullOr(Schema.String),
+  /** The piece held by the mouse or a finger. A plain click holds one briefly. */
+  dragging: Schema.NullOr(Schema.String),
   /** The square under the mouse or the keyboard cursor, goal mouths included. */
   cursor: Schema.NullOr(Tile),
   aim: Schema.Literals(["Run", "Pass"]),
@@ -131,6 +135,9 @@ export const GameMessage = UiSchema.TaggedEnum({
   HoveredTile: { tile: Tile },
   LeftPitch: {},
   ClickedTile: { tile: Tile },
+  PressedTile: { tile: Tile },
+  ReleasedOnTile: { tile: Tile },
+  CancelledDrag: {},
   PressedArrow: { direction: Direction },
   PressedEscape: {},
   RequestedNextPiece: {},

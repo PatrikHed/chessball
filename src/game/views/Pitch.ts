@@ -33,6 +33,7 @@ import {
   targetAt,
   viewer
 } from "../state.ts"
+import { TrackDrag } from "../drag.ts"
 import { type Target, targetsFor, tileKey } from "../targets.ts"
 import { matchBreak } from "./Break.ts"
 import { actionEffects, routeSlug } from "./Effects.ts"
@@ -48,8 +49,8 @@ const direction = (dx: number, dy: number) => ({
 })
 
 const stagedRoute = (action: GameAction | null): GameAction["route"] | null =>
-  action !== null && action.kind === "Move" && action.route !== "Run" &&
-    action.via !== null
+  action !== null && action.kind === "Move" && !action.dragged &&
+    action.route !== "Run" && action.via !== null
     ? action.route
     : null
 
@@ -78,6 +79,7 @@ const motionFor = (action: GameAction | null, piece: Piece): Motion | null => {
   if (action.by === piece.id) {
     switch (action.kind) {
       case "Move": {
+        if (action.dragged) return null
         if (action.route !== "Run" && action.via !== null) {
           return {
             className: `motion-${routeSlug(action.route)}`,
@@ -217,7 +219,7 @@ const arrows: Record<string, Direction> = {
 }
 
 export const pitch = GameDef.fragment((h, model: GameModel) => {
-  const { action, cursor, match } = model
+  const { action, cursor, dragging, match } = model
   const rival = isRivalTurn(model, h.props.opponent)
   const me = viewer(model, h.props.opponent)
   const selected = rival ? undefined : selectedPiece(model)
@@ -225,7 +227,13 @@ export const pitch = GameDef.fragment((h, model: GameModel) => {
     ? new Map<string, Target>()
     : targetsFor(match, selected, model.aim)
   const danger = model.showDanger ? dangerFrom(match, opponent(me)) : undefined
-  const ready = new Set(rival ? [] : readyPieces(model).map(({ id }) => id))
+  const readyList = rival ? [] : readyPieces(model)
+  const ready = new Set(readyList.map(({ id }) => id))
+  const draggable = new Set(
+    model.substituting || match.status._tag !== "Playing"
+      ? []
+      : readyList.map(({ tile }) => tileKey(tile))
+  )
   const carrier = carrierOf(match)
   const check = isCheck(match)
   const staged = stagedRoute(action)
@@ -239,16 +247,26 @@ export const pitch = GameDef.fragment((h, model: GameModel) => {
       "tile",
       goal ? "tile-goal" : (tile.x + tile.y) % 2 === 0 ? "tile-dark" : "tile-light",
       !goal && danger?.has(indexOf(tile)) && "in-danger",
+      draggable.has(tileKey(tile)) && "is-draggable",
       target && `can-${target.kind}`,
       onTile && "at-cursor"
     ).style(at(tile))
       .on("pointerenter", ({ pointerType }) =>
-        pointerType === "touch" ? undefined : GameMessage.HoveredTile({ tile }))
+        pointerType === "touch" && dragging === null
+          ? undefined
+          : GameMessage.HoveredTile({ tile }))
+      .on("pointerdown", ({ button }) =>
+        button === 0 ? GameMessage.PressedTile({ tile }) : undefined)
+      .on("pointerup", GameMessage.ReleasedOnTile({ tile }))
       .on("click", GameMessage.ClickedTile({ tile }))
   }
 
   return h.div.class("pitch-frame").children(
-    h.div.ref(PitchRef).class("pitch", rival && "is-waiting").style({
+    h.div.ref(PitchRef).class(
+      "pitch",
+      rival && "is-waiting",
+      dragging !== null && "is-holding"
+    ).onMount(TrackDrag()).style({
       "--width": String(WIDTH),
       "--height": String(HEIGHT)
     }).attrs({
@@ -286,6 +304,7 @@ export const pitch = GameDef.fragment((h, model: GameModel) => {
               "piece",
               `piece-${piece.side.toLowerCase()}`,
               piece.id === model.selected && !rival && "is-selected",
+              piece.id === dragging && "is-dragging",
               piece.id === model.substituteFirst && !rival && "is-selected",
               isDown(match, piece) && "is-down",
               piece.side === match.side && !rival && !ready.has(piece.id) &&
@@ -308,6 +327,7 @@ export const pitch = GameDef.fragment((h, model: GameModel) => {
           h.div.key("ball").class(
             "ball",
             carrier !== undefined && "is-held",
+            carrier !== undefined && carrier.id === dragging && "is-dragging",
             action !== null &&
               (action.kind === "Pass" || action.kind === "Clear" ||
                 action.kind === "Shoot") && "is-flying",

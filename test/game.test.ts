@@ -84,6 +84,69 @@ test("a mouse has hovered already, so one click is enough", () =>
     expect(story.model.match.orders).toBe(4)
   })))
 
+const press = (x: number, y: number) => GameMessage.PressedTile({ tile: { x, y } })
+const release = (x: number, y: number) =>
+  GameMessage.ReleasedOnTile({ tile: { x, y } })
+
+test("dragging a piece to a square runs there without replaying the run", () =>
+  run(Effect.gen(function*() {
+    const story = yield* begin("Friend")
+    story.send(press(7, 5))
+    // Until it leaves its square, this may still be a click.
+    expect(story.model.selected).toBeNull()
+    story.send(hover(7, 6))
+    expect(story.model.selected).toBe("Ivory/striker")
+    story.send(release(7, 6))
+    expect(pieceById(story.model.match, "Ivory/striker")?.tile).toEqual({ x: 7, y: 6 })
+    expect(story.model.dragging).toBeNull()
+    expect(story.model.action).toMatchObject({ kind: "Move", dragged: true })
+    story.send(GameMessage.RequestedUndo())
+    expect(pieceById(story.model.match, "Ivory/striker")?.tile).toEqual({ x: 7, y: 5 })
+  })))
+
+test("dragging onto a risky square passes there at once, keeping the chosen aim", () =>
+  run(Effect.gen(function*() {
+    const story = yield* begin("Friend")
+    story.send(click(7, 5)).send(GameMessage.PickedAim({ aim: "Pass" }))
+      .send(press(7, 5)).send(hover(7, 3)).send(release(7, 3))
+    expect(story.model.match.orders).toBe(4)
+    expect(story.model.action).toMatchObject({ kind: "Pass", by: "Ivory/striker" })
+  })))
+
+test("a piece dropped where it can't go stays selected on its own square", () =>
+  run(Effect.gen(function*() {
+    const story = yield* begin("Friend")
+    story.send(press(7, 5)).send(hover(0, 0)).send(release(0, 0))
+    expect(story.model).toMatchObject({ dragging: null, selected: "Ivory/striker" })
+    expect(story.model.match.orders).toBe(5)
+    story.send(press(7, 5)).send(hover(7, 6)).send(GameMessage.CancelledDrag())
+      .send(release(7, 6))
+    expect(story.model.match.orders).toBe(5)
+  })))
+
+test("a press and release on one square leaves the choice to the click", () =>
+  run(Effect.gen(function*() {
+    const story = yield* begin("Friend")
+    story.send(press(7, 5)).send(release(7, 5)).send(click(7, 5))
+    expect(story.model).toMatchObject({ dragging: null, selected: "Ivory/striker" })
+  })))
+
+test("only the pieces with something to do can be dragged", () =>
+  run(Effect.gen(function*() {
+    const story = yield* begin("Professional")
+    story.send(press(9, 5))
+    expect(story.model.dragging).toBeNull()
+    story.send(GameMessage.RequestedEndTurn()).keepPending(ChooseRivalOrder)
+      .send(press(7, 5))
+    expect(story.model.dragging).toBeNull()
+    story.send(press(9, 5))
+    expect(story.model.dragging).toBeNull()
+    story.resolve(
+      ChooseRivalOrder,
+      GameMessage.ChoseRivalOrder({ step: Step.EndTurn() })
+    )
+  })))
+
 test("a tackle is certain, so it takes one tap and can be undone", () =>
   run(Effect.gen(function*() {
     const story = yield* begin("Friend")

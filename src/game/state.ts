@@ -46,6 +46,7 @@ export const startGame = (options: {
   }),
   book: emptyScorebook,
   selected: null,
+  dragging: null,
   cursor: null,
   aim: "Run",
   past: [],
@@ -103,7 +104,8 @@ const actionOf = (
   after: Match,
   step: Step,
   events: ReadonlyArray<MatchEvent>,
-  id: number
+  id: number,
+  dragging: string | null
 ): GameAction | null => {
   if (step._tag === "Swap") {
     const first = pieceById(before, step.first)!
@@ -122,7 +124,8 @@ const actionOf = (
       via: null,
       jumped: null,
       traits: promoted === undefined ? [] : ["Promoted"],
-      carried: false
+      carried: false,
+      dragged: false
     }
   }
   if (!("id" in step)) return null
@@ -137,7 +140,8 @@ const actionOf = (
     via: null,
     jumped: null,
     traits: [] as ReadonlyArray<MoveTrait>,
-    carried: holdsBall(before, actor)
+    carried: holdsBall(before, actor),
+    dragged: actor.id === dragging
   }
 
   switch (step._tag) {
@@ -313,6 +317,7 @@ export const advance = (model: GameModel, step: Step): {
     match,
     book: record(model.book, match, events),
     selected: next?.id ?? null,
+    dragging: null,
     aim: "Run",
     past: sameTurn && !rolled
       ? [...model.past, { match: before, book: model.book }]
@@ -325,7 +330,8 @@ export const advance = (model: GameModel, step: Step): {
       match,
       step,
       events,
-      (model.action?.id ?? 0) + 1
+      (model.action?.id ?? 0) + 1,
+      model.dragging
     ),
     substituting: sameTurn && step._tag !== "Swap"
       ? model.substituting
@@ -344,6 +350,7 @@ export const undo = (model: GameModel): GameModel => {
     ...before,
     past: model.past.slice(0, -1),
     selected: null,
+    dragging: null,
     aim: "Run",
     headline: null,
     action: null,

@@ -46,8 +46,8 @@ const AFTER_SHOT = 1400
 /** Lets the final whistle finish before the result is played. */
 const AFTER_FULL_TIME = 1300
 
-const footsteps = ({ route, to, via }: GameAction): ReadonlyArray<Cue> => {
-  if (route === "Run" || via === null) return [cue("Step", RUN_ENDS)]
+const footsteps = ({ dragged, route, to, via }: GameAction): ReadonlyArray<Cue> => {
+  if (dragged || route === "Run" || via === null) return [cue("Step", RUN_ENDS)]
   const jumps = route === "CheckersJump"
   if (sameTile(via, to)) return [cue("Step", jumps ? 440 : 180)]
   return jumps

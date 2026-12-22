@@ -54,6 +54,8 @@ bun run dev
 
 The same rules, with a chart for every piece, are under "How to play" in the game.
 
+Click a piece and then a square, or drag the piece there. With a finger, tap or drag.
+
 | Key | Does |
 | --- | --- |
 | Arrows, Enter | Move the cursor and choose |

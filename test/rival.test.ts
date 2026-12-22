@@ -120,3 +120,31 @@ test("wins the ball off a Dribbler who stands on it", () => {
     expect(carrierOf(match)?.side).toBe("Ebony")
   }
 }, 30_000)
+
+test("a King on the ball clears it before anything else", () => {
+  const match: Match = {
+    ...newMatch({ seed: 5, pace: "Rapid" }),
+    ball: Ball.Held({ by: "Ivory/king" })
+  }
+  for (const level of Level.literals) {
+    expect(chooseOrder(match, level, steady)).toEqual(
+      Step.Clear({ id: "Ivory/king", to: null })
+    )
+  }
+})
+
+test("a Long passer aims the clearance", () => {
+  const start = newMatch({ seed: 5, pace: "Rapid" })
+  const match: Match = {
+    ...start,
+    pieces: start.pieces.map((piece) =>
+      piece.id === "Ivory/king" ? { ...piece, abilities: ["LongPasser"] } : piece
+    ),
+    ball: Ball.Held({ by: "Ivory/king" })
+  }
+  const step = chooseOrder(match, "Professional", steady)
+  if (step._tag !== "Clear") throw new Error(`Played ${step._tag}`)
+  expect(step.to).not.toBeNull()
+  // An illegal step throws.
+  playSeeded(match, step)
+})

@@ -417,13 +417,23 @@ export const chooseOrder = (
   const blur = () => (random() - 0.5) * skill.blur
   const start = { likely: 1, banked: 0 }
 
-  let best = { first: Step.EndTurn() as Step, value: valueOf(match, me) }
+  const orders = ordersFor(match)
+  const clears = orders.filter(({ _tag }) => _tag === "Clear")
+  const [clear] = clears
+  // A King on the ball always clears it first. Holding on costs about half a
+  // goal, and the search can't see that: it only plans on from one of the many
+  // squares the ball may land on. Only a Long passer chooses where it goes.
+  if (clear !== undefined && clears.length === 1) return clear
+
+  let best = clear === undefined
+    ? { first: Step.EndTurn() as Step, value: valueOf(match, me) }
+    : { first: clear, value: -Infinity }
   const consider = (lines: ReadonlyArray<Line>) => {
     for (const line of lines) if (line.value > best.value) best = line
   }
 
   let lines = shortlist(
-    ordersFor(match).map((step) =>
+    (clear === undefined ? orders : clears).map((step) =>
       extend(match, step, { ...start, first: step }, me, blur)
     ),
     skill.width

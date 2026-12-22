@@ -126,12 +126,6 @@ export const controls = GameDef.fragment((h, model: GameModel) => {
       ),
     h.div.class("aim").attrs({ role: "group", "aria-label": "Empty squares" })
       .children(aimButton("Run", "Run"), aimButton("Pass", "Pass into space")),
-    h.button.attrs({
-      type: "button",
-      "aria-pressed": model.showDanger ? "true" : "false",
-      title: "Show where they can tackle next turn (D)"
-    }).class("button button-quiet").on("click", GameMessage.ToggledDanger())
-      .children("Danger"),
     clearPiece !== undefined
       ? h.button.attrs({
         type: "button",

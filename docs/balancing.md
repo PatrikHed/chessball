@@ -113,20 +113,21 @@ decision, and 40 for a quick look.
 
 ## Reference numbers
 
-At commit `90af84f`: eight a side on a 15 × 11 pitch. The numbers in the match-up are
+At commit `d1d6c05`: eight a side on a 15 × 11 pitch. The numbers in the match-up are
 upgrades a side.
 
-| Match-up (matches) | Goals | Passes | Shots | Tackles | Draws | Wins Ivory / Ebony | Worst thinking |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| Professional v Professional (100) | 1.15 | 8.9 | 2.0 | 3.7 | 0.26 | 0.49 / 0.25 | about 130 ms |
-| Grandmaster v Grandmaster (40) | 1.35 | 11.4 | 2.2 | 5.9 | 0.45 | 0.25 / 0.30 | about 150 ms |
-| Amateur v Grandmaster (40) | 1.57 | 9.6 | 2.5 | 4.4 | 0.05 | 0.03 / 0.93 | about 150 ms |
-| Professional 4 v Professional 4 (100) | 1.89 | 9.6 | 3.0 | 7.3 | 0.28 | 0.34 / 0.38 | about 160 ms |
-| Grandmaster 7 v Grandmaster 7 (40) | 2.92 | 13.1 | 4.7 | 9.7 | 0.23 | 0.33 / 0.45 | about 470 ms |
+| Match-up (matches) | Goals | Passes | Shots | Tackles | Clearances | Draws | Wins Ivory / Ebony | Worst thinking |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Professional v Professional (100) | 0.99 | 9.1 | 1.8 | 3.9 | 0.8 | 0.36 | 0.36 / 0.28 | about 230 ms |
+| Grandmaster v Grandmaster (40) | 1.10 | 11.8 | 2.1 | 5.4 | 0.9 | 0.45 | 0.25 / 0.30 | about 360 ms |
+| Amateur v Grandmaster (40) | 1.10 | 9.5 | 2.2 | 3.9 | 1.1 | 0.15 | 0.03 / 0.82 | about 230 ms |
+| Professional 4 v Professional 4 (100) | 1.54 | 9.9 | 2.9 | 7.0 | 1.3 | 0.31 | 0.24 / 0.45 | about 320 ms |
+| Grandmaster 7 v Grandmaster 7 (40) | 2.27 | 13.3 | 4.5 | 9.3 | 2.2 | 0.30 | 0.28 / 0.42 | about 410 ms |
 
-The Ivory lead in the first row is noise: 400 matches on other seeds gave
-0.34 / 0.34. Upgrades make for more goals and tackles, so compare an upgraded
-run with an upgraded row, not with the healthy ranges above.
+The thinking times were taken with five runs at once, except the last, which
+had four. The Ebony lead in the fourth row is noise: 140 matches on other seeds
+gave 0.38 / 0.34. Upgrades make for more goals and tackles, so compare an
+upgraded run with an upgraded row, not with the healthy ranges above.
 
 Update this table when a change moves the numbers on purpose.
 

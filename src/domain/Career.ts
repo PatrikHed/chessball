@@ -16,6 +16,7 @@ import { Pace } from "./Match.ts"
 import {
   Ability,
   hasAbility,
+  type Kind,
   lineUp,
   NO_RANGES,
   Piece,
@@ -479,8 +480,27 @@ export interface OpponentSetup {
   readonly upgrades: ReadonlyArray<Upgrade>
 }
 
+/** Chess's own values, to tell a better piece from a worse one. */
+const worth: Record<Kind, number> = {
+  King: 0,
+  Pawn: 1,
+  Knight: 3,
+  Bishop: 3,
+  Rook: 5,
+  Queen: 9
+}
+
+const worthOf = (squad: ReadonlyArray<Piece>): number =>
+  squad.flatMap(({ kinds }) => kinds)
+    .reduce((total, kind) => total + worth[kind], 0)
+
+/**
+ * The squad a career opponent brings: one random upgrade for every stage
+ * cleared. A replacement that leaves it with a worse piece is drawn again.
+ */
 export const opponentSetup = (
-  career: Pick<Career, "seed" | "pace" | "round">
+  career: Pick<Career, "seed" | "pace" | "round">,
+  side: Side = "Ebony"
 ): OpponentSetup => {
   const random = seededRandom(mixSeeds(career.seed, 0x0bb0))
   let state: Career = {
@@ -488,31 +508,38 @@ export const opponentSetup = (
     pace: career.pace,
     round: 0,
     pending: false,
-    squad: lineUp("Ebony"),
+    squad: lineUp(side),
     orders: 0,
     substitution: false,
     rerolls: 0
   }
   const upgrades: Array<Upgrade> = []
   for (let level = 0; level < career.round; level++) {
-    const pool = allUpgrades().filter((upgrade) =>
+    state = { ...state, round: level }
+    const before = worthOf(state.squad)
+    let pool = allUpgrades().filter((upgrade) =>
       upgrade._tag !== "Substitution" && validUpgrade(state, upgrade)
     )
-    const upgrade = pickRandom(pool, random)
-    if (upgrade === undefined) break
-    const targets = eligibleTargets(state.squad, upgrade)
-    const chosenId = upgradeNeedsTarget(upgrade)
-      ? pickRandom(targets, random)?.id ?? null
-      : null
-    state = { ...state, round: level }
-    const applied = applyUpgrade(state, upgrade, chosenId)
-    state = {
-      ...state,
-      squad: applied.squad,
-      orders: applied.orders,
-      substitution: applied.substitution
+    while (pool.length > 0) {
+      const upgrade = pickRandom(pool, random)!
+      const targets = eligibleTargets(state.squad, upgrade)
+      const chosenId = upgradeNeedsTarget(upgrade)
+        ? pickRandom(targets, random)?.id ?? null
+        : null
+      const applied = applyUpgrade(state, upgrade, chosenId)
+      if (worthOf(applied.squad) < before) {
+        pool = pool.filter((other) => other !== upgrade)
+        continue
+      }
+      state = {
+        ...state,
+        squad: applied.squad,
+        orders: applied.orders,
+        substitution: applied.substitution
+      }
+      upgrades.push(upgrade)
+      break
     }
-    upgrades.push(upgrade)
   }
   return { squad: state.squad, orders: state.orders, upgrades }
 }

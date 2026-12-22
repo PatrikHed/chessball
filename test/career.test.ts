@@ -255,6 +255,24 @@ describe("career upgrades", () => {
     ]).not.toEqual([...four.upgrades])
   })
 
+  test("an opponent never trades a piece for a worse one", () => {
+    const worth = { King: 0, Pawn: 1, Knight: 3, Bishop: 3, Rook: 5, Queen: 9 }
+    for (let seed = 1; seed <= 200; seed++) {
+      let before = opponentSetup({ seed, pace: "Rapid", round: 0 })
+      for (let round = 1; round < CAREER_ROUNDS; round++) {
+        const after = opponentSetup({ seed, pace: "Rapid", round })
+        expect(after.upgrades).toHaveLength(round)
+        for (const piece of before.squad) {
+          const next = after.squad.find(({ id }) => id === piece.id)!
+          const best = (kinds: typeof piece.kinds) =>
+            Math.max(...kinds.map((kind) => worth[kind]))
+          expect(best(next.kinds)).toBeGreaterThanOrEqual(best(piece.kinds))
+        }
+        before = after
+      }
+    }
+  })
+
   test("opponent upgrades play in the match with their extra pieces and orders", () => {
     const career = start()
     const setup = opponentSetup({ ...career, round: 4 })

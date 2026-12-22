@@ -37,6 +37,43 @@ const LogEntry = Schema.Struct({
 })
 export type LogEntry = typeof LogEntry.Type
 
+export const ActionKind = Schema.Literals([
+  "Move",
+  "Pass",
+  "Shoot",
+  "Tackle",
+  "Swap",
+  "Clear"
+])
+export type ActionKind = typeof ActionKind.Type
+
+export const ActionOutcome = Schema.Literals([
+  "Done",
+  "Passed",
+  "Loose",
+  "Intercepted",
+  "Scored",
+  "Saved",
+  "Blocked",
+  "Missed",
+  "Stole",
+  "KnockedDown",
+  "Dodged"
+])
+export type ActionOutcome = typeof ActionOutcome.Type
+
+export const GameAction = Schema.Struct({
+  id: Schema.Number,
+  kind: ActionKind,
+  side: Side,
+  by: Schema.NullOr(Schema.String),
+  on: Schema.NullOr(Schema.String),
+  from: Tile,
+  to: Tile,
+  outcome: ActionOutcome
+})
+export type GameAction = typeof GameAction.Type
+
 export const GameModel = Schema.Struct({
   match: Match,
   selected: Schema.NullOr(Schema.String),
@@ -48,6 +85,8 @@ export const GameModel = Schema.Struct({
   log: Schema.Array(LogEntry),
   /** The latest roll, shown over the pitch until the next order. */
   headline: Schema.NullOr(LogEntry),
+  /** The last order, kept so the pitch can animate it. */
+  action: Schema.NullOr(GameAction),
   showDanger: Schema.Boolean,
   showRules: Schema.Boolean,
   substituting: Schema.Boolean,

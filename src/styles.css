@@ -152,7 +152,7 @@ button:disabled { cursor: default; }
   touch-action: manipulation;
 }
 .pitch:focus-visible { outline-offset: 3px; }
-.tile, .piece, .ball, .odds {
+.tile, .piece, .ball, .odds, .fx {
   --col: calc(var(--x) + 1);
   --row: var(--y);
   position: absolute;
@@ -166,10 +166,11 @@ button:disabled { cursor: default; }
 .tile-light { background: #71ba5d; }
 .tile-goal { background: #2b5d35; }
 
-.markings { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; fill: none; stroke: rgb(255 255 255 / 0.75); stroke-width: 0.05; }
+.markings, .fx-lines { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; fill: none; stroke: rgb(255 255 255 / 0.75); stroke-width: 0.05; }
 .markings .spot { fill: white; }
 .markings .net { stroke: white; stroke-width: 0.08; }
 .markings .mesh { stroke: rgb(255 255 255 / 0.35); stroke-width: 0.025; }
+.fx-lines { stroke: none; overflow: visible; }
 
 .tile::after { content: ""; position: absolute; inset: 3px; border-radius: 5px; pointer-events: none; }
 .in-danger { background-image: repeating-linear-gradient(45deg, rgb(255 60 40 / 0.5) 0 3px, transparent 3px 9px); }
@@ -195,10 +196,16 @@ button:disabled { cursor: default; }
   font-variant-numeric: tabular-nums;
 }
 
-.pieces, .piece, .ball { pointer-events: none; }
+.pieces, .piece, .ball, .fx { pointer-events: none; }
 .pieces { position: absolute; inset: 0; }
-.piece { padding: calc(var(--t) * 0.03); transition: transform 340ms cubic-bezier(0.3, 0.7, 0.3, 1); }
+.piece {
+  --push-x: calc(var(--dir-x, 0) * 18%);
+  --push-y: calc(var(--dir-y, 0) * 18%);
+  padding: calc(var(--t) * 0.03);
+  transition: transform 340ms cubic-bezier(0.3, 0.7, 0.3, 1);
+}
 .piece .figure { transition: rotate 220ms ease-out, translate 160ms ease-out, filter 200ms; transform-origin: 50% 84%; }
+.piece-motion { width: 100%; height: 100%; }
 .piece.is-selected .figure { translate: 0 -9%; }
 .piece.is-selected .figure-base { stroke: var(--gold); stroke-width: 8; }
 .piece.is-spent .figure { filter: saturate(0.35) brightness(0.72); }
@@ -206,19 +213,160 @@ button:disabled { cursor: default; }
 .piece.in-check .figure-base { animation: check 900ms ease-in-out infinite alternate; }
 @keyframes check { to { fill: var(--gold); stroke: var(--danger); stroke-width: 10; } }
 
-.ball { transition: transform 420ms cubic-bezier(0.25, 0.6, 0.3, 1); }
-.ball-skin {
+.piece-motion.motion-move .figure,
+.piece-motion.motion-swap .figure { animation: piece-hop 340ms cubic-bezier(0.3, 0.7, 0.3, 1); }
+.piece-motion.motion-pass .figure,
+.piece-motion.motion-clear .figure { animation: piece-kick 340ms ease-out; }
+.piece-motion.motion-shoot .figure { animation: piece-shot 460ms ease-out; }
+.piece-motion.motion-tackle .figure { animation: piece-lunge 340ms ease-out; }
+.piece-motion.motion-dodge .figure { animation: piece-dodge 340ms ease-in-out; }
+.piece-motion.motion-tackled .figure { animation: piece-fall 380ms cubic-bezier(0.35, 0, 0.75, 1) both; }
+.piece-motion.motion-catch .figure { animation: piece-catch 180ms ease-out var(--catch-delay, 230ms) both; }
+@keyframes piece-hop {
+  0% { transform: translateY(0) scale(1); }
+  35% { transform: translateY(-4%) scale(1.03); }
+  55% { transform: translateY(-14%) scale(1.02); }
+  80% { transform: translateY(-4%); }
+  100% { transform: none; }
+}
+@keyframes piece-kick {
+  0% { transform: none; }
+  20% { transform: scale(0.93) rotate(-2deg); }
+  40% { transform: translate(var(--push-x), var(--push-y)) scale(1.05) rotate(3deg); }
+  60% { transform: translate(var(--push-x), var(--push-y)) scale(1.03) rotate(2deg); }
+  100% { transform: none; }
+}
+@keyframes piece-shot {
+  0% { transform: none; }
+  20% { transform: scale(0.88) rotate(-5deg); }
+  38% { transform: translate(var(--push-x), var(--push-y)) scale(1.12) rotate(5deg); }
+  58% { transform: translate(var(--push-x), var(--push-y)) scale(1.05) rotate(3deg); }
+  100% { transform: none; }
+}
+@keyframes piece-lunge {
+  0% { transform: none; }
+  40% { transform: translate(var(--push-x), var(--push-y)) scale(1.06); }
+  55% { transform: translate(var(--push-x), var(--push-y)) scale(1.04) rotate(-3deg); }
+  100% { transform: none; }
+}
+@keyframes piece-dodge {
+  0% { transform: none; }
+  45% { transform: translate(var(--push-x), var(--push-y)) rotate(6deg) scale(1.04); }
+  100% { transform: none; }
+}
+@keyframes piece-fall {
+  0% { rotate: 0deg; translate: 0 0; }
+  55% { rotate: 92deg; translate: -18% -18%; }
+  100% { rotate: 78deg; translate: -14% -12%; }
+}
+@keyframes piece-catch {
+  0% { transform: none; }
+  45% { transform: translateY(-5%) scale(1.04); }
+  100% { transform: none; }
+}
+
+.ball { transition: transform 360ms cubic-bezier(0.25, 0.6, 0.3, 1); }
+.ball-skin, .fx-ball {
   position: absolute;
-  left: 34%;
-  top: 34%;
   width: 32%;
   height: 32%;
   border: 2px solid #1c1a26;
   border-radius: 50%;
   background: radial-gradient(circle at 50% 50%, #1c1a26 0 24%, transparent 26%), radial-gradient(circle at 50% 0, #1c1a26 0 17%, transparent 19%), radial-gradient(circle at 4% 66%, #1c1a26 0 17%, transparent 19%), radial-gradient(circle at 96% 66%, #1c1a26 0 17%, transparent 19%), white;
-  transition: left 160ms, top 160ms;
 }
+.ball-skin { left: 34%; top: 34%; transition: left 160ms, top 160ms; }
 .ball.is-held .ball-skin { left: 62%; top: 62%; }
+.ball.is-flying .ball-skin { animation: fx-ball-reveal 1ms linear 360ms backwards; }
+.ball.is-flying-shoot .ball-skin { animation-delay: 540ms; }
+@keyframes fx-ball-reveal { from { opacity: 0; } to { opacity: 1; } }
+
+.fx-layer { position: absolute; inset: 0; z-index: 3; pointer-events: none; }
+.fx-lines { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.fx-trail {
+  fill: none;
+  stroke-linecap: round;
+  stroke-dasharray: 1;
+  animation: fx-trail 360ms ease-out both;
+}
+.fx-trail-pass { stroke: var(--gold); stroke-width: 0.1; }
+.fx-trail-clear { stroke: #78ffc8; stroke-width: 0.12; }
+.fx-trail-shoot { stroke: white; stroke-width: 0.16; animation-delay: 120ms; animation-duration: 400ms; }
+.fx-trail-shoot.fx-outcome-scored { stroke: var(--gold); }
+@keyframes fx-trail {
+  0% { stroke-dashoffset: 1; opacity: 0.1; }
+  25% { opacity: 1; }
+  100% { stroke-dashoffset: 0; opacity: 0; }
+}
+
+.fx-flight {
+  --sx: calc((var(--dx) + var(--ox, 0)) * var(--t));
+  --sy: calc((var(--dy) + var(--oy, 0)) * var(--t));
+  --mx: calc((var(--dx) + var(--ox, 0)) * var(--t) * 0.5);
+  --my: calc((var(--dy) + var(--oy, 0)) * var(--t) * 0.5);
+}
+.fx-ball {
+  left: var(--bx, 34%);
+  top: var(--by, 34%);
+  animation: fx-fly-pass 360ms cubic-bezier(0.25, 0.7, 0.35, 1) both;
+}
+.fx-flight-clear .fx-ball { animation-name: fx-fly-lob; }
+.fx-flight-shoot .fx-ball { animation-name: fx-fly-shot; animation-duration: 420ms; animation-delay: 120ms; }
+.fx-flight-shoot.fx-outcome-missed .fx-ball { animation-name: fx-fly-miss; }
+@keyframes fx-fly-pass {
+  0% { transform: translate(0, 0) scale(0.9) rotate(0deg); opacity: 1; }
+  50% { transform: translate(var(--mx), calc(var(--my) - var(--t) * 0.18)) scale(1.1) rotate(180deg); }
+  100% { transform: translate(var(--sx), var(--sy)) scale(0.9) rotate(360deg); opacity: 1; }
+}
+@keyframes fx-fly-lob {
+  0% { transform: translate(0, 0) scale(0.9) rotate(0deg); opacity: 1; }
+  50% { transform: translate(var(--mx), calc(var(--my) - var(--t) * 0.5)) scale(0.8) rotate(180deg); }
+  100% { transform: translate(var(--sx), var(--sy)) scale(0.9) rotate(360deg); opacity: 1; }
+}
+@keyframes fx-fly-shot {
+  0% { transform: translate(0, 0) scale(0.95) rotate(0deg); opacity: 1; }
+  50% { transform: translate(var(--mx), calc(var(--my) - var(--t) * 0.06)) scale(1.15) rotate(360deg); }
+  100% { transform: translate(var(--sx), var(--sy)) scale(0.9) rotate(720deg); opacity: 1; }
+}
+@keyframes fx-fly-miss {
+  0% { transform: translate(0, 0) scale(0.95) rotate(0deg); opacity: 1; }
+  50% { transform: translate(var(--mx), calc(var(--my) - var(--t) * 0.06)) scale(1.1) rotate(360deg); }
+  100% { transform: translate(var(--sx), calc(var(--sy) - var(--t) * 0.5)) scale(0.65) rotate(720deg); opacity: 0; }
+}
+
+.fx-ring {
+  position: absolute;
+  inset: 10%;
+  border: 3px solid currentColor;
+  border-radius: 50%;
+  opacity: 0;
+  animation: fx-ring 360ms ease-out both;
+}
+.fx-flash {
+  position: absolute;
+  inset: 22%;
+  border-radius: 50%;
+  background: radial-gradient(circle, currentColor 0 18%, transparent 68%);
+  opacity: 0;
+  animation: fx-flash 420ms ease-out both;
+}
+.fx-landing { color: rgb(255 255 255 / 0.85); }
+.fx-landing .fx-ring { inset: 4%; border-width: 2px; animation-duration: 320ms; }
+.fx-tackle { color: var(--danger); }
+.fx-tackle.fx-outcome-dodged { color: var(--gold); }
+.fx-tackle.fx-outcome-dodged .fx-ring { border-style: dashed; }
+.fx-shot.fx-outcome-scored { color: var(--gold); }
+.fx-shot.fx-outcome-saved { color: var(--run); }
+.fx-shot.fx-outcome-blocked { color: var(--danger); }
+.fx-shot .fx-ring, .fx-shot .fx-flash { animation-delay: 500ms; animation-duration: 420ms; }
+@keyframes fx-ring {
+  0% { transform: scale(0.25); opacity: 0.9; }
+  65% { opacity: 0.5; }
+  100% { transform: scale(1.65); opacity: 0; }
+}
+@keyframes fx-flash {
+  0% { transform: scale(0.4); opacity: 0.95; }
+  100% { transform: scale(1.4); opacity: 0; }
+}
 
 .headline {
   position: absolute;
@@ -435,11 +583,21 @@ button:disabled { cursor: default; }
 @media (max-width: 44rem) and (orientation: portrait) {
   /* Small enough to fit both goals above the buttons, but never too small to tap. */
   .pitch { --t: min(100cqw / var(--height), max(2.5rem, (100svh - 17rem) / var(--length))); width: calc(var(--height) * var(--t)); height: calc(var(--length) * var(--t)); }
-  .tile, .piece, .ball, .odds { --col: var(--y); --row: calc(var(--width) - var(--x)); }
-  .markings { inset: auto; left: 0; top: 0; width: calc(var(--length) * var(--t)); height: calc(var(--height) * var(--t)); transform-origin: 0 0; transform: translateY(calc(var(--length) * var(--t))) rotate(-90deg); }
+  .tile, .piece, .ball, .odds, .fx { --col: var(--y); --row: calc(var(--width) - var(--x)); }
+  .piece {
+    --push-x: calc(var(--dir-y, 0) * 18%);
+    --push-y: calc(var(--dir-x, 0) * -18%);
+  }
+  .fx-flight {
+    --sx: calc((var(--dy) + var(--ox, 0)) * var(--t));
+    --sy: calc((var(--dx) * -1 + var(--oy, 0)) * var(--t));
+    --mx: calc((var(--dy) + var(--ox, 0)) * var(--t) * 0.5);
+    --my: calc((var(--dx) * -1 + var(--oy, 0)) * var(--t) * 0.5);
+  }
+  .markings, .fx-lines { inset: auto; left: 0; top: 0; width: calc(var(--length) * var(--t)); height: calc(var(--height) * var(--t)); transform-origin: 0 0; transform: translateY(calc(var(--length) * var(--t))) rotate(-90deg); }
   .headline { width: 92%; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation-duration: 1ms !important; animation-iteration-count: 1 !important; transition-duration: 1ms !important; }
+  *, *::before, *::after { animation-duration: 1ms !important; animation-delay: 0ms !important; animation-iteration-count: 1 !important; transition-duration: 1ms !important; }
 }

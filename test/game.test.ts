@@ -32,9 +32,17 @@ test("selecting a piece and clicking a square runs there, and undo takes it back
     story.send(click(7, 6))
     expect(pieceById(story.model.match, "Ivory/striker")?.tile).toEqual({ x: 7, y: 6 })
     expect(story.model.match.orders).toBe(4)
+    expect(story.model.action).toMatchObject({
+      kind: "Move",
+      by: "Ivory/striker",
+      from: { x: 7, y: 5 },
+      to: { x: 7, y: 6 },
+      outcome: "Done"
+    })
     story.send(GameMessage.RequestedUndo())
     expect(pieceById(story.model.match, "Ivory/striker")?.tile).toEqual({ x: 7, y: 5 })
     expect(story.model.match.orders).toBe(5)
+    expect(story.model.action).toBeNull()
   })))
 
 /** Ivory's striker plays it into space past a Knight who may cut it out. */
@@ -48,6 +56,11 @@ test("a risky square shows its odds on the first tap and plays on the second", (
     expect(story.model.cursor).toEqual({ x: 7, y: 3 })
     story.send(riskyPass)
     expect(story.model.match.orders).toBe(4)
+    expect(story.model.action).toMatchObject({
+      kind: "Pass",
+      by: "Ivory/striker",
+      from: { x: 7, y: 5 }
+    })
     // Dice were rolled, so there is no way back.
     expect(story.model.past).toEqual([])
   })))
@@ -68,6 +81,11 @@ test("a tackle is certain, so it takes one tap and can be undone", () =>
       .send(click(7, 5))
     expect(carrierOf(story.model.match)?.id).toBe("Ebony/knight-l")
     expect(story.model.headline).not.toBeNull()
+    expect(story.model.action).toMatchObject({
+      kind: "Tackle",
+      by: "Ebony/knight-l",
+      outcome: "Stole"
+    })
     // It stays selected, with its passes on offer.
     expect(story.model.selected).toBe("Ebony/knight-l")
     expect([...targetsFor(story.model.match, selectedPiece(story.model)!, "Run").values()]

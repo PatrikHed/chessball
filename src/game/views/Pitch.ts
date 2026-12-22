@@ -19,10 +19,12 @@ import {
 import {
   type Direction,
   GameDef,
+  type GameAction,
   GameMessage,
   type GameModel,
   PitchRef
 } from "../GameDef.ts"
+import type { Piece } from "../../domain/Piece.ts"
 import {
   isRivalTurn,
   pieceAt,
@@ -33,9 +35,71 @@ import {
 } from "../state.ts"
 import { type Target, targetsFor, tileKey } from "../targets.ts"
 import { matchBreak } from "./Break.ts"
+import { actionEffects } from "./Effects.ts"
 import { Figure } from "./Token.ts"
 
 const at = ({ x, y }: Tile) => ({ "--x": String(x), "--y": String(y) })
+
+const sign = (value: number): number => value === 0 ? 0 : value > 0 ? 1 : -1
+
+const direction = (dx: number, dy: number) => ({
+  "--dir-x": String(sign(dx)),
+  "--dir-y": String(sign(dy))
+})
+
+interface Motion {
+  readonly className: string
+  readonly vars: Record<string, string>
+}
+
+const motionFor = (action: GameAction | null, piece: Piece): Motion | null => {
+  if (action === null) return null
+  const toward = direction(
+    action.to.x - action.from.x,
+    action.to.y - action.from.y
+  )
+  if (action.by === piece.id) {
+    switch (action.kind) {
+      case "Move":
+        return { className: "motion-move", vars: {} }
+      case "Pass":
+        return { className: "motion-pass", vars: toward }
+      case "Clear":
+        return { className: "motion-clear", vars: toward }
+      case "Shoot":
+        return { className: "motion-shoot", vars: toward }
+      case "Tackle":
+        return { className: "motion-tackle", vars: toward }
+      case "Swap":
+        return { className: "motion-swap", vars: {} }
+    }
+  }
+  if (action.on === piece.id) {
+    if (action.kind === "Tackle") {
+      if (action.outcome === "Dodged") {
+        const dx = action.to.x - action.from.x
+        const dy = action.to.y - action.from.y
+        return { className: "motion-dodge", vars: direction(-dy, dx) }
+      }
+      return { className: "motion-tackled", vars: {} }
+    }
+    if (action.kind === "Swap") return { className: "motion-swap", vars: {} }
+    if (
+      (action.kind === "Pass" || action.kind === "Clear" ||
+        action.kind === "Shoot") &&
+      (action.outcome === "Passed" || action.outcome === "Intercepted" ||
+        action.outcome === "Saved" || action.outcome === "Blocked")
+    ) {
+      return {
+        className: "motion-catch",
+        vars: {
+          "--catch-delay": action.kind === "Shoot" ? "300ms" : "230ms"
+        }
+      }
+    }
+  }
+  return null
+}
 
 const goalTiles: ReadonlyArray<Tile> = [-1, WIDTH].flatMap((x) =>
   GOAL_ROWS.map((y) => ({ x, y }))
@@ -121,7 +185,7 @@ const arrows: Record<string, Direction> = {
 }
 
 export const pitch = GameDef.fragment((h, model: GameModel) => {
-  const { cursor, match } = model
+  const { action, cursor, match } = model
   const rival = isRivalTurn(model, h.props.opponent)
   const me = viewer(model, h.props.opponent)
   const selected = rival ? undefined : selectedPiece(model)
@@ -177,8 +241,9 @@ export const pitch = GameDef.fragment((h, model: GameModel) => {
         ),
         markings(h),
         h.div.class("pieces").children(
-          match.pieces.map((piece) =>
-            h.div.key(piece.id).class(
+          match.pieces.map((piece) => {
+            const motion = motionFor(action, piece)
+            return h.div.key(piece.id).class(
               "piece",
               `piece-${piece.side.toLowerCase()}`,
               piece.id === model.selected && !rival && "is-selected",
@@ -188,11 +253,33 @@ export const pitch = GameDef.fragment((h, model: GameModel) => {
                 match.status._tag === "Playing" && "is-spent",
               check && piece.kind === "King" && piece.side === match.side &&
                 "in-check"
-            ).style(at(piece.tile)).children(Figure(h, piece.kind, piece.side))
-          ),
-          h.div.key("ball").class("ball", carrier !== undefined && "is-held")
-            .style(at(ballTile(match))).children(h.span.class("ball-skin"))
+            ).style({ ...at(piece.tile), ...(motion?.vars ?? {}) }).children(
+              motion === null || action === null
+                ? Figure(h, piece.kind, piece.side)
+                : h.div.key(`motion-${action.id}`).class(
+                  "piece-motion",
+                  motion.className
+                ).children(Figure(h, piece.kind, piece.side))
+            )
+          }),
+          h.div.key("ball").class(
+            "ball",
+            carrier !== undefined && "is-held",
+            action !== null &&
+              (action.kind === "Pass" || action.kind === "Clear" ||
+                action.kind === "Shoot") && "is-flying",
+            action !== null && action.kind === "Shoot" && "is-flying-shoot"
+          ).style(at(ballTile(match))).children(
+            h.span.key(
+              action !== null &&
+                (action.kind === "Pass" || action.kind === "Clear" ||
+                  action.kind === "Shoot")
+                ? `ball-skin-${action.id}`
+                : "ball-skin"
+            ).class("ball-skin")
+          )
         ),
+        actionEffects(h, model),
         // Certain things need no number. The rest show it before you commit.
         h.div.class("odds-layer").children(
           [...targets.values()].filter(({ chance }) => chance < 100).map(

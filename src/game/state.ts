@@ -1,9 +1,21 @@
 import { sameTile, type Side, type Tile } from "../domain/Board.ts"
-import { newMatch, ORDERS_PER_TURN } from "../domain/Match.ts"
+import { type Match, newMatch, ORDERS_PER_TURN } from "../domain/Match.ts"
 import type { Piece } from "../domain/Piece.ts"
-import { holdsBall, pieceById, playSeeded, type Step } from "../domain/Rules.ts"
+import {
+  holdsBall,
+  type MatchEvent,
+  pieceById,
+  playSeeded,
+  type Step
+} from "../domain/Rules.ts"
 import { describe } from "./commentary.ts"
-import type { GameModel, LogEntry, Opponent } from "./GameDef.ts"
+import type {
+  ActionOutcome,
+  GameAction,
+  GameModel,
+  LogEntry,
+  Opponent
+} from "./GameDef.ts"
 import { hasOrders, type Target, targetsFor, tileKey } from "./targets.ts"
 import type { Pace } from "../domain/Match.ts"
 
@@ -35,6 +47,7 @@ export const startGame = (options: {
   past: [],
   log: [],
   headline: null,
+  action: null,
   showDanger: false,
   showRules: false,
   substituting: false,
@@ -72,6 +85,153 @@ export const readyPieces = (model: GameModel): ReadonlyArray<Piece> =>
     piece.side === model.match.side && hasOrders(model.match, piece)
   )
 
+const findEvent = <Tag extends MatchEvent["_tag"]>(
+  events: ReadonlyArray<MatchEvent>,
+  tag: Tag
+): Extract<MatchEvent, { readonly _tag: Tag }> | undefined =>
+  events.find((event) =>
+    event._tag === tag
+  ) as Extract<MatchEvent, { readonly _tag: Tag }> | undefined
+
+const actionOf = (
+  before: Match,
+  after: Match,
+  step: Step,
+  events: ReadonlyArray<MatchEvent>,
+  id: number
+): GameAction | null => {
+  if (step._tag === "Swap") {
+    const first = pieceById(before, step.first)!
+    const second = pieceById(before, step.second)!
+    return {
+      id,
+      side: first.side,
+      by: first.id,
+      on: second.id,
+      from: first.tile,
+      to: second.tile,
+      kind: "Swap",
+      outcome: "Done"
+    }
+  }
+  if (!("id" in step)) return null
+  const actor = pieceById(before, step.id)
+  if (actor === undefined) return null
+  const base = { id, side: actor.side, by: actor.id, from: actor.tile }
+
+  switch (step._tag) {
+    case "Move":
+      return { ...base, kind: "Move", on: null, to: step.to, outcome: "Done" }
+    case "Pass": {
+      const intercepted = findEvent(events, "Intercepted")
+      if (intercepted !== undefined) {
+        const defender = pieceById(after, intercepted.by)!
+        return {
+          ...base,
+          kind: "Pass",
+          on: defender.id,
+          to: defender.tile,
+          outcome: "Intercepted"
+        }
+      }
+      const passed = findEvent(events, "Passed")
+      const outcome: ActionOutcome = passed === undefined ? "Loose" : "Passed"
+      return {
+        ...base,
+        kind: "Pass",
+        on: passed?.to ?? null,
+        to: step.to,
+        outcome
+      }
+    }
+    case "Clear": {
+      const intercepted = findEvent(events, "Intercepted")
+      if (intercepted !== undefined) {
+        const defender = pieceById(after, intercepted.by)!
+        return {
+          ...base,
+          kind: "Clear",
+          on: defender.id,
+          to: defender.tile,
+          outcome: "Intercepted"
+        }
+      }
+      const passed = findEvent(events, "Passed")
+      if (passed !== undefined) {
+        return {
+          ...base,
+          kind: "Clear",
+          on: passed.to,
+          to: step.to ?? actor.tile,
+          outcome: "Passed"
+        }
+      }
+      const cleared = findEvent(events, "Cleared")
+      return {
+        ...base,
+        kind: "Clear",
+        on: null,
+        to: cleared?.tile ?? step.to ?? actor.tile,
+        outcome: "Loose"
+      }
+    }
+    case "Shoot": {
+      if (findEvent(events, "Scored") !== undefined) {
+        return {
+          ...base,
+          kind: "Shoot",
+          on: null,
+          to: step.target,
+          outcome: "Scored"
+        }
+      }
+      const saved = findEvent(events, "Saved")
+      if (saved !== undefined) {
+        const keeper = pieceById(after, saved.by)!
+        return {
+          ...base,
+          kind: "Shoot",
+          on: keeper.id,
+          to: keeper.tile,
+          outcome: "Saved"
+        }
+      }
+      const blocked = findEvent(events, "Blocked")
+      if (blocked !== undefined) {
+        const blocker = pieceById(after, blocked.by)!
+        return {
+          ...base,
+          kind: "Shoot",
+          on: blocker.id,
+          to: blocker.tile,
+          outcome: "Blocked"
+        }
+      }
+      return {
+        ...base,
+        kind: "Shoot",
+        on: null,
+        to: step.target,
+        outcome: "Missed"
+      }
+    }
+    case "Tackle": {
+      const victim = pieceById(before, step.on)!
+      const dodged = findEvent(events, "Dodged") !== undefined
+      const tackled = findEvent(events, "Tackled")
+      return {
+        ...base,
+        kind: "Tackle",
+        on: victim.id,
+        to: victim.tile,
+        outcome: dodged ? "Dodged" : tackled?.stole ? "Stole" : "KnockedDown"
+      }
+    }
+    default:
+      return null
+  }
+}
+
 /** Plays a step and moves everything the screen shows along with it. */
 export const advance = (model: GameModel, step: Step): GameModel => {
   const before = model.match
@@ -104,6 +264,13 @@ export const advance = (model: GameModel, step: Step): GameModel => {
     log: [...said.toReversed(), ...model.log].slice(0, LOG_LENGTH),
     headline: said.findLast(({ tone }) => tone !== "plain") ??
       (events.some(({ _tag }) => _tag === "StartedTurn") ? model.headline : null),
+    action: actionOf(
+      before,
+      match,
+      step,
+      events,
+      (model.action?.id ?? 0) + 1
+    ),
     substituting: sameTurn && step._tag !== "Swap"
       ? model.substituting
       : false,
@@ -122,6 +289,7 @@ export const undo = (model: GameModel): GameModel => {
     selected: null,
     aim: "Run",
     headline: null,
+    action: null,
     substituting: false,
     substituteFirst: null
   }

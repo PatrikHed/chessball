@@ -21,7 +21,12 @@ import {
   kickOff,
   type Match,
   minutesPerTurn,
+  PenaltyDirection,
+  penaltyKeeperId,
+  penaltyShooterId,
   secondHalf,
+  shootoutWinner,
+  startPenalties,
   Status
 } from "./Match.ts"
 import {
@@ -534,7 +539,11 @@ export const Step = UiSchema.TaggedEnum({
   Clear: { id: Schema.String, to: Schema.NullOr(Tile) },
   EndTurn: {},
   /** Carry on after a goal or at half-time. */
-  Resume: {}
+  Resume: {},
+  Penalty: {
+    shot: Schema.NullOr(PenaltyDirection),
+    save: Schema.NullOr(PenaltyDirection)
+  }
 })
 export type Step = typeof Step.Type
 
@@ -561,7 +570,17 @@ export const MatchEvent = UiSchema.TaggedEnum({
   Promoted: { by: Schema.String },
   StartedTurn: { side: Side },
   ReachedHalfTime: {},
-  ReachedFullTime: {}
+  ReachedFullTime: {},
+  PenaltiesStarted: { side: Side },
+  PenaltyTaken: {
+    side: Side,
+    shooter: Schema.String,
+    keeper: Schema.String,
+    shot: PenaltyDirection,
+    save: PenaltyDirection,
+    scored: Schema.Boolean
+  },
+  PenaltiesDecided: { side: Side }
 })
 export type MatchEvent = typeof MatchEvent.Type
 
@@ -671,6 +690,11 @@ const whistle = (match: Match, events: Array<MatchEvent>): Match => {
     return { ...match, status: Status.HalfTime() }
   }
   events.push(MatchEvent.ReachedFullTime())
+  if (match.score.Ivory === match.score.Ebony && match.penalties.winner === null) {
+    const started = startPenalties(match)
+    events.push(MatchEvent.PenaltiesStarted({ side: started.side }))
+    return started
+  }
   return { ...match, status: Status.FullTime() }
 }
 
@@ -950,6 +974,52 @@ export const play = (match: Match, step: Step, dice: Dice): Played => {
 
     case "Resume":
       return done(resume(match, events))
+
+    case "Penalty": {
+      if (match.status._tag !== "Penalties" || match.penalties.winner !== null) {
+        throw new IllegalStep("Not in a shootout")
+      }
+      const pick = (chosen: PenaltyDirection | null): PenaltyDirection => {
+        if (chosen !== null) return chosen
+        const count = PenaltyDirection.literals.length
+        const index = dice.pick === undefined ? 0 : dice.pick(count)
+        return PenaltyDirection.literals[
+          Math.min(count - 1, Math.max(0, index))
+        ] ?? "Center"
+      }
+      const side = match.side
+      const shot = pick(step.shot)
+      const save = pick(step.save)
+      const shooter = penaltyShooterId(match, side)
+      const keeper = penaltyKeeperId(match, opponent(side))
+      const scored = shot !== save
+      events.push(
+        MatchEvent.PenaltyTaken({ side, shooter, keeper, shot, save, scored })
+      )
+      const score = {
+        ...match.penalties.score,
+        [side]: match.penalties.score[side] + (scored ? 1 : 0)
+      }
+      const kicks = [...match.penalties.kicks, {
+        side,
+        shooter,
+        keeper,
+        shot,
+        save,
+        scored
+      }]
+      const winner = shootoutWinner(kicks, score)
+      const next: Match = {
+        ...match,
+        side: opponent(side),
+        penalties: { kicks, score, winner }
+      }
+      if (winner !== null) {
+        events.push(MatchEvent.PenaltiesDecided({ side: winner }))
+        return done({ ...next, status: Status.FullTime() })
+      }
+      return done(next)
+    }
   }
 }
 

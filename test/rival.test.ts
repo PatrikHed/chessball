@@ -20,6 +20,8 @@ test("every level plays a whole match with legal orders only", () => {
       if (steps > 500) throw new Error(`${level} never finishes`)
       const step = match.status._tag === "Playing"
         ? chooseOrder(match, level, steady)
+        : match.status._tag === "Penalties"
+        ? Step.Penalty({ shot: null, save: null })
         : Step.Resume()
       // An illegal step throws.
       match = playSeeded(match, step).match

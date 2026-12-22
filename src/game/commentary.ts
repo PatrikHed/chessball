@@ -61,6 +61,25 @@ export const describe = (match: Match, event: MatchEvent): Line | null => {
     }),
     StartedTurn: () => null,
     ReachedHalfTime: (): Line => ({ text: "Half-time.", tone: "whistle" }),
-    ReachedFullTime: (): Line => ({ text: "Full-time.", tone: "whistle" })
+    ReachedFullTime: (): Line => ({ text: "Full-time.", tone: "whistle" }),
+    PenaltiesStarted: (): Line => ({
+      text: "Level after ninety minutes. Penalties decide it.",
+      tone: "whistle"
+    }),
+    PenaltyTaken: ({ shooter, keeper, shot, save, scored }): Line =>
+      scored
+        ? {
+          text: `Goal! ${name(shooter)} scores the penalty to the ${shot.toLowerCase()}.`,
+          tone: "goal"
+        }
+        : clash(
+          `${name(keeper)} guesses the ${save.toLowerCase()} and saves ${
+            name(shooter)
+          }'s penalty.`
+        ),
+    PenaltiesDecided: ({ side }): Line => ({
+      text: `${side} win the shootout.`,
+      tone: "whistle"
+    })
   })
 }

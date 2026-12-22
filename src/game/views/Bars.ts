@@ -13,14 +13,26 @@ import { effectiveAim } from "../targets.ts"
 import { titles } from "./Panel.ts"
 
 export const scoreboard = GameDef.fragment((h, model: GameModel) => {
-  const { half, minute, score, side } = model.match
+  const { half, minute, score, side, penalties, status } = model.match
   const career = h.props.career
+  const kicksTaken = penalties.kicks.length > 0
   const team = (name: "Ivory" | "Ebony") =>
     h.div.class("team", `team-${name.toLowerCase()}`, side === name && "is-up")
       .children(
         h.span.class("team-name").children(name),
-        h.span.class("team-score").children(String(score[name]))
+        h.span.class("team-score").children(String(score[name])),
+        kicksTaken &&
+          h.span.class("team-pens").children(
+            `(${penalties.score[name]})`
+          )
       )
+  const phase = status._tag === "Penalties"
+    ? "Penalties"
+    : status._tag === "FullTime" && kicksTaken
+    ? `Pens ${penalties.score.Ivory}–${penalties.score.Ebony}`
+    : half === 1
+    ? "1st half"
+    : "2nd half"
   return h.header.class("scoreboard").children(
     h.button.attr("type", "button").class("brand")
       .on("click", GameMessage.ClickedLeave()).children("Chess Ball"),
@@ -28,7 +40,7 @@ export const scoreboard = GameDef.fragment((h, model: GameModel) => {
       team("Ivory"),
       h.div.class("clock").children(
         h.span.class("clock-minute").children(`${minute}′`),
-        h.span(half === 1 ? "1st half" : "2nd half"),
+        h.span(phase),
         career !== undefined &&
           h.span.class("clock-round").children(
             `Round ${career.round + 1}/${career.rounds}`

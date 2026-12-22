@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import { CENTRE_X, CENTRE_Y, forward, indexOf, type Side, type Tile } from "../src/domain/Board.ts"
-import { Ball, type Match, newMatch, Status } from "../src/domain/Match.ts"
+import { Ball, type Match, matchWinner, newMatch, Status } from "../src/domain/Match.ts"
 import { type Kind, type Piece, profiles } from "../src/domain/Piece.ts"
 import {
   bestShot,
@@ -392,7 +392,7 @@ describe("the match", () => {
       expect(half.minute).toBe(45)
       const second = play(half, Step.Resume(), never).match
       expect(carrierOf(second)?.id).toBe("Ebony/striker")
-      expect(until(second, "FullTime").minute).toBe(90)
+      expect(until(second, "Penalties").minute).toBe(90)
     }
   })
 
@@ -427,6 +427,128 @@ describe("the match", () => {
     }
     const next = play(promoted, Step.Resume(), never).match
     expect(pieceById(next, "Ivory/striker")?.kind).toBe("Queen")
+  })
+})
+
+describe("penalties", () => {
+  const shootout = (): Match => ({
+    ...newMatch({ seed: 1, pace: "Rapid" }),
+    status: Status.Penalties(),
+    side: "Ivory"
+  })
+
+  test("a level match at full-time goes to a shootout", () => {
+    const match = play(
+      { ...newMatch({ seed: 1, pace: "Rapid" }), half: 2, minute: 90 },
+      Step.EndTurn(),
+      never
+    ).match
+    expect(match.status).toEqual(Status.Penalties())
+    expect(match.penalties).toEqual({
+      kicks: [],
+      score: { Ivory: 0, Ebony: 0 },
+      winner: null
+    })
+    expect(match.side).toBe(match.firstKickOff)
+  })
+
+  test("the keeper saves when shooter and keeper pick the same side", () => {
+    const { match, events } = play(
+      shootout(),
+      Step.Penalty({ shot: "Left", save: "Left" }),
+      never
+    )
+    expect(match.penalties.score).toEqual({ Ivory: 0, Ebony: 0 })
+    expect(match.penalties.kicks).toHaveLength(1)
+    expect(match.penalties.kicks[0]).toMatchObject({
+      side: "Ivory",
+      shooter: "Ivory/striker",
+      keeper: "Ebony/king",
+      shot: "Left",
+      save: "Left",
+      scored: false
+    })
+    expect(events).toContainEqual(
+      expect.objectContaining({ _tag: "PenaltyTaken", scored: false })
+    )
+    expect(match.side).toBe("Ebony")
+    expect(match.status).toEqual(Status.Penalties())
+  })
+
+  test("a penalty is a goal when the picks differ", () => {
+    const { match, events } = play(
+      shootout(),
+      Step.Penalty({ shot: "Right", save: "Center" }),
+      never
+    )
+    expect(match.penalties.score).toEqual({ Ivory: 1, Ebony: 0 })
+    expect(match.penalties.kicks[0]).toMatchObject({ scored: true })
+    expect(events).toContainEqual(
+      expect.objectContaining({ _tag: "PenaltyTaken", scored: true })
+    )
+    expect(match.side).toBe("Ebony")
+  })
+
+  test("the shootout ends when a side can no longer be caught", () => {
+    let match = shootout()
+    for (let round = 0; round < 3; round++) {
+      match = play(
+        match,
+        Step.Penalty({ shot: "Left", save: "Right" }),
+        never
+      ).match
+      match = play(
+        match,
+        Step.Penalty({ shot: "Left", save: "Left" }),
+        never
+      ).match
+    }
+    expect(match.status).toEqual(Status.FullTime())
+    expect(match.penalties.score).toEqual({ Ivory: 3, Ebony: 0 })
+    expect(match.penalties.winner).toBe("Ivory")
+    expect(matchWinner(match)).toBe("Ivory")
+  })
+
+  test("a tie after five kicks goes to sudden death", () => {
+    let match = shootout()
+    for (let round = 0; round < 5; round++) {
+      match = play(
+        match,
+        Step.Penalty({ shot: "Left", save: "Right" }),
+        never
+      ).match
+      match = play(
+        match,
+        Step.Penalty({ shot: "Left", save: "Right" }),
+        never
+      ).match
+    }
+    expect(match.status).toEqual(Status.Penalties())
+    expect(match.penalties.score).toEqual({ Ivory: 5, Ebony: 5 })
+    match = play(
+      match,
+      Step.Penalty({ shot: "Left", save: "Right" }),
+      never
+    ).match
+    expect(match.status).toEqual(Status.Penalties())
+    match = play(
+      match,
+      Step.Penalty({ shot: "Left", save: "Left" }),
+      never
+    ).match
+    expect(match.status).toEqual(Status.FullTime())
+    expect(match.penalties.score).toEqual({ Ivory: 6, Ebony: 5 })
+    expect(match.penalties.winner).toBe("Ivory")
+  })
+
+  test("a penalty cannot be taken during normal play", () => {
+    expect(() =>
+      play(
+        newMatch({ seed: 1, pace: "Rapid" }),
+        Step.Penalty({ shot: "Left", save: "Left" }),
+        never
+      )
+    ).toThrow()
   })
 })
 

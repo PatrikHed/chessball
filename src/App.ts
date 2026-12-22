@@ -201,7 +201,7 @@ const setUp = AppDef.fragment((
           )
         )
         : h.p.class("setup-career-blurb").children(
-          `${CAREER_ROUNDS} matches against rising opposition. Win a match to draft an upgrade for one of your pieces or your squad; opponents gain one random upgrade for every stage you have cleared. A loss or draw ends the run.`
+          `${CAREER_ROUNDS} matches against rising opposition. Win a match to draft an upgrade for one of your pieces or your squad; opponents gain one random upgrade for every stage you have cleared. A loss ends the run; level matches are settled on penalties.`
         ),
       h.fieldset.children(
         h.legend("Time control"),

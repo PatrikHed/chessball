@@ -78,6 +78,7 @@ example `wins Ivory` when Ivory won nothing.
 | `  orders unused` | Orders left over when a turn ended |
 | `goals Ivory`, `goals Ebony` | Goals per side |
 | `wins Ivory`, `wins Ebony`, `draws` | Share of matches |
+| `shootout Ivory`, `shootout Ebony` | Draws decided on penalties |
 | `thinking` | How long the computer took per order, on average and at worst |
 
 ## What healthy looks like

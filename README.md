@@ -16,8 +16,8 @@ extra order a turn, give a piece a side-step, back-step, checkers jump,
 off-the-ball tackle, Dribbler/Garrincha dodge, Tireless tackling, Cannon shot,
 Keeper's reach or Captain's armband rally, give the King Long passer, unlock a
 substitution, move a Pawn closer to promotion, extend a piece's range, let it
-act twice a turn, replace a piece, or merge two pieces' moves into one. A loss
-or draw ends the run; progress is saved in the browser.
+act twice a turn, replace a piece, or merge two pieces' moves into one. A loss ends
+the run; level matches are settled on penalties, and progress is saved in the browser.
 
 To run it yourself:
 
@@ -46,6 +46,9 @@ bun run dev
 - **A King holding the ball** can clear it to a random empty square within two
   squares of the halfway line. The Long passer career upgrade replaces that with
   an aimed pass to a chosen square in the same band.
+- **Level after ninety minutes?** Penalties decide it. Shooter and keeper each
+  pick left, center or right; matching picks are saved, anything else is a goal.
+  Five kicks each, then sudden death.
 
 The same rules, with a chart for every piece, are under "How to play" in the game.
 

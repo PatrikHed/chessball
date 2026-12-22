@@ -3,7 +3,7 @@
  * say whether the rules are in balance. `bun run simulate [matches] [ivory] [ebony]`
  */
 import { Schema } from "effect"
-import { type Match, newMatch } from "../src/domain/Match.ts"
+import { matchWinner, type Match, newMatch } from "../src/domain/Match.ts"
 import { chooseOrder, Level } from "../src/domain/Rival.ts"
 import { playSeeded, Step } from "../src/domain/Rules.ts"
 
@@ -30,6 +30,8 @@ for (let game = 0; game < Number(count); game++) {
       slowest = Math.max(slowest, took)
       spent += took
       decisions++
+    } else if (match.status._tag === "Penalties") {
+      step = Step.Penalty({ shot: null, save: null })
     }
     const { events, match: next } = playSeeded(match, step)
     if (next.pieces.length !== 16) throw new Error("Lost a piece")
@@ -45,7 +47,12 @@ for (let game = 0; game < Number(count); game++) {
   add("goals Ivory", match.score.Ivory)
   add("goals Ebony", match.score.Ebony)
   const gap = match.score.Ivory - match.score.Ebony
-  add(gap > 0 ? "wins Ivory" : gap < 0 ? "wins Ebony" : "draws")
+  if (gap === 0) {
+    add("draws")
+    add(`shootout ${matchWinner(match)}`)
+  } else {
+    add(gap > 0 ? "wins Ivory" : "wins Ebony")
+  }
   process.stdout.write(`${match.score.Ivory}-${match.score.Ebony} `)
 }
 console.log("\n\nper match")

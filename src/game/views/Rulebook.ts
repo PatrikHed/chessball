@@ -25,7 +25,8 @@ const rules: ReadonlyArray<readonly [title: string, text: string]> = [
   ["One tackle a turn", "A tackle always wins the ball, and the piece that wins it can pass or shoot straight away. Whoever loses it is on the grass until after their next turn."],
   ["Promotion", "A Pawn that reaches the far line becomes a Queen for the rest of the match."],
   ["Keeper clearance", "A King holding the ball can clear it to a random empty square within two squares of the halfway line. Long passer replaces this with an aimed pass to a chosen square in that band, which opponents can cut out."],
-  ["Career upgrades", `In a career you play ${CAREER_ROUNDS} matches against rising opposition. Win a match to draft one upgrade for a piece or the squad, and you can reroll one draft each run. Opponents gain one random upgrade for every stage you have cleared. A loss or draw ends the run. Replacing a piece keeps its special abilities; merging gives it both pieces' moves.`]
+  ["Penalties", "If the match is level after ninety minutes, a shootout decides it. The shooter and the keeper each pick left, center or right. If they pick the same, the keeper saves; otherwise it is a goal. Five kicks each, then sudden death."],
+  ["Career upgrades", `In a career you play ${CAREER_ROUNDS} matches against rising opposition. Win a match to draft one upgrade for a piece or the squad, and you can reroll one draft each run. Opponents gain one random upgrade for every stage you have cleared. A loss ends the run. Replacing a piece keeps its special abilities; merging gives it both pieces' moves.`]
 ]
 
 const keys: ReadonlyArray<readonly [key: string, does: string]> = [

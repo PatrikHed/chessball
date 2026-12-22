@@ -2,7 +2,7 @@ import { UiSchema } from "@effect/ui"
 import { Html } from "@effect/ui/html"
 import { Schema } from "effect"
 import { Side, Tile } from "../domain/Board.ts"
-import { Match, Pace } from "../domain/Match.ts"
+import { Match, Pace, PenaltyDirection } from "../domain/Match.ts"
 import { Piece } from "../domain/Piece.ts"
 import { Level } from "../domain/Rival.ts"
 import { Step } from "../domain/Rules.ts"
@@ -126,6 +126,7 @@ export const GameMessage = UiSchema.TaggedEnum({
   PressedEscape: {},
   RequestedNextPiece: {},
   PickedAim: { aim: GameModel.fields.aim },
+  PickedPenaltyDirection: { direction: PenaltyDirection },
   RequestedAimSwap: {},
   RequestedUndo: {},
   RequestedEndTurn: {},

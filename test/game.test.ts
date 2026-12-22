@@ -197,3 +197,28 @@ test("a second run with extra action is marked as the extra hop", () =>
       traits: ["ExtraAction"]
     })
   })))
+
+test("a level match reaches penalties and a chosen direction takes a kick", () =>
+  run(Effect.gen(function*() {
+    const story = yield* begin("Friend")
+    for (let step = 0; step < 80; step++) {
+      if (story.model.match.status._tag === "Penalties") break
+      if (story.model.match.status._tag === "Playing") {
+        story.send(GameMessage.RequestedEndTurn())
+      } else {
+        story.send(GameMessage.RequestedRestart())
+          .resolve(HtmlCommand.Focus, { found: true })
+      }
+    }
+    expect(story.model.match.status._tag).toBe("Penalties")
+    expect(story.model.match.penalties.kicks).toHaveLength(0)
+    story.send(
+      GameMessage.PickedPenaltyDirection({ direction: "Left" })
+    )
+    expect(story.model.match.penalties.kicks).toHaveLength(1)
+    expect(story.model.match.penalties.kicks[0]).toMatchObject({
+      side: "Ivory",
+      shot: "Left"
+    })
+    expect(story.model.match.side).toBe("Ebony")
+  })))

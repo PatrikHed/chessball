@@ -2,6 +2,7 @@ import { Component, Head } from "@effect/ui"
 import { HtmlCommand, HtmlSubscription } from "@effect/ui/html"
 import { Layer } from "effect"
 import { HEIGHT, sameTile, WIDTH } from "../domain/Board.ts"
+import { matchWinner } from "../domain/Match.ts"
 import { canClear, canRally, isDown, Step } from "../domain/Rules.ts"
 import {
   type Direction,
@@ -163,6 +164,20 @@ export const GameNoDeps = GameDef.make({
           .run(focusPitch)
     },
     PickedAim: ($, { aim }) => $.evolve({ aim }),
+    PickedPenaltyDirection: ($, { direction }) => {
+      const { match } = $.model
+      if (
+        match.status._tag !== "Penalties" || match.penalties.winner !== null
+      ) return $.model
+      const shoots = $.props.opponent === "Friend" || match.side === "Ivory"
+      return $.combine(playing(
+        Step.Penalty(
+          shoots
+            ? { shot: direction, save: null }
+            : { shot: null, save: direction }
+        )
+      ))
+    },
     RequestedAimSwap: ($) => {
       const piece = selectedPiece($.model)
       return piece === undefined ? $.model : $.evolve({
@@ -215,12 +230,14 @@ export const GameNoDeps = GameDef.make({
         case "FullTime":
           if ($.props.career !== undefined) {
             return $.emit(GameEvents.CareerFinished({
-              won: match.score.Ivory > match.score.Ebony
+              won: matchWinner(match) === "Ivory"
             }))
           }
           // The dice have moved on since the last match began, so this is a new one.
           return $.set(startGame({ pace: match.pace, seed: match.seed }))
             .run(focusPitch)
+        case "Penalties":
+          return $.model
         default:
           return $.combine(playing(Step.Resume())).run(focusPitch)
       }

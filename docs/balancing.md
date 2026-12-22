@@ -10,16 +10,22 @@ the reference below. Changes like that include:
 - the pitch size in `src/domain/Board.ts`
 - orders per turn or the clock in `src/domain/Match.ts`
 - the computer's weights in `src/domain/Rival.ts`
+- career upgrades in `src/domain/Career.ts`
 
 ## Running it
 
 ```sh
-bun run simulate [matches] [ivory level] [ebony level]
+bun run simulate [matches] [ivory level] [ebony level] [ivory upgrades] [ebony upgrades]
 bun run simulate 100 Professional Professional
+bun run simulate 40 Grandmaster Grandmaster 7 7
 ```
 
 The defaults are 20 matches, Professional against Professional. The levels are
 `Amateur`, `Professional` and `Grandmaster`.
+
+The last two are how many random career upgrades each side brings, 0 by
+default. They are drawn the way a career opponent draws them, so 7 is what the
+last career opponent has. Each match draws new ones.
 
 Each match uses seed `1000 + n`, and the sides take turns to kick off. The same
 code therefore always gives the same numbers. Two versions of the code are
@@ -27,9 +33,9 @@ compared on the same matches, so a difference comes from the change, not the
 dice.
 
 The script throws if a piece goes missing or two pieces share a square. It
-checks this against a fixed number of pieces, 16 for eight a side, so **update
-the counts in `scripts/simulate.ts` when the squad size changes**. The counts
-in `test/rules.test.ts` and `test/rival.test.ts` need the same update.
+counts the pieces at kick-off, so extra pawns are fine. The counts in
+`test/rules.test.ts` and `test/rival.test.ts` are fixed at 16 for eight a side,
+so **update those when the squad size changes**.
 
 ### How long it takes
 
@@ -107,17 +113,20 @@ decision, and 40 for a quick look.
 
 ## Reference numbers
 
-At commit `13d2f7a`: eight a side on a 15 × 11 pitch, with passing and shooting
-allowed after a tackle.
+At commit `90af84f`: eight a side on a 15 × 11 pitch. The numbers in the match-up are
+upgrades a side.
 
 | Match-up (matches) | Goals | Passes | Shots | Tackles | Draws | Wins Ivory / Ebony | Worst thinking |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Professional v Professional (100) | 1.32 | 11.2 | 2.3 | 3.8 | 0.28 | 0.48 / 0.24 | about 180 ms |
-| Grandmaster v Grandmaster (40) | 1.35 | 14.5 | 2.4 | 4.6 | 0.35 | 0.42 / 0.23 | about 340 ms |
-| Amateur v Grandmaster (40) | 2.08 | 10.4 | 3.2 | 4.4 | 0.05 | 0.00 / 0.95 | about 220 ms |
+| Professional v Professional (100) | 1.15 | 8.9 | 2.0 | 3.7 | 0.26 | 0.49 / 0.25 | about 130 ms |
+| Grandmaster v Grandmaster (40) | 1.35 | 11.4 | 2.2 | 5.9 | 0.45 | 0.25 / 0.30 | about 150 ms |
+| Amateur v Grandmaster (40) | 1.57 | 9.6 | 2.5 | 4.4 | 0.05 | 0.03 / 0.93 | about 150 ms |
+| Professional 4 v Professional 4 (100) | 1.89 | 9.6 | 3.0 | 7.3 | 0.28 | 0.34 / 0.38 | about 160 ms |
+| Grandmaster 7 v Grandmaster 7 (40) | 2.92 | 13.1 | 4.7 | 9.7 | 0.23 | 0.33 / 0.45 | about 470 ms |
 
-The Ivory lead between equal sides at this commit is within the noise. In the
-other runs made at the same time, Ebony led by a similar margin.
+The Ivory lead in the first row is noise: 400 matches on other seeds gave
+0.34 / 0.34. Upgrades make for more goals and tackles, so compare an upgraded
+run with an upgraded row, not with the healthy ranges above.
 
 Update this table when a change moves the numbers on purpose.
 
@@ -127,7 +136,8 @@ The computer scores positions with `weights` and `LOOSE_PRESS` in
 `src/domain/Rival.ts`. After a rule or squad change, check its pressing first:
 if `Tackle` drops a lot, the computer has gone passive. `LOOSE_PRESS` is the
 crowding a side gets without trying, so it grows with the number of pieces
-near the ball.
+near the ball. `FULL_PRESS` is where more crowding stops counting. Set it too
+high and the computer surrounds a carrier without ever tackling it.
 
 To try values without editing the real code, work on a copy:
 

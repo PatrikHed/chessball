@@ -3,7 +3,7 @@ import { Story } from "@effect/ui/testing"
 import { expect, test } from "bun:test"
 import { Effect, type Scope } from "effect"
 import { carrierOf, pieceById, Step } from "../src/domain/Rules.ts"
-import { lineUp } from "../src/domain/Piece.ts"
+import { lineUp, type Piece } from "../src/domain/Piece.ts"
 import { GameNoDeps } from "../src/game/Game.ts"
 import { GameMessage, type Opponent } from "../src/game/GameDef.ts"
 import { selectedPiece } from "../src/game/state.ts"
@@ -146,4 +146,54 @@ test("the rival is asked on its turn, and its orders are played until it ends it
     )
     expect(story.model.match).toMatchObject({ side: "Ivory", turn: 2 })
     expect(pieceById(story.model.match, "Ebony/queen")?.tile).toEqual({ x: 10, y: 6 })
+  })))
+
+const careerStory = (
+  abilities: (piece: Piece) => Piece["abilities"] = () => []
+) =>
+  Story.make(GameNoDeps, {
+    opponent: "Friend",
+    pace: "Rapid",
+    seed: 5,
+    career: {
+      round: 0,
+      rounds: 5,
+      squad: lineUp("Ivory").map((piece) =>
+        piece.id === "Ivory/striker"
+          ? { ...piece, abilities: abilities(piece) }
+          : piece
+      ),
+      orders: 0,
+      substitution: false,
+      opponentSquad: lineUp("Ebony"),
+      opponentOrders: 0
+    }
+  }).pipe(
+    Effect.map((story) => story.resolve(HtmlCommand.Focus, { found: true }))
+  )
+
+test("a side-step run keeps its bonus route for the animation", () =>
+  run(Effect.gen(function*() {
+    const story = yield* careerStory(() => ["SideStep"])
+    story.send(click(7, 5)).send(click(8, 6))
+    expect(story.model.action).toMatchObject({
+      kind: "Move",
+      route: "SideStep",
+      via: { x: 7, y: 6 },
+      from: { x: 7, y: 5 },
+      to: { x: 8, y: 6 }
+    })
+  })))
+
+test("a second run with extra action is marked as the extra hop", () =>
+  run(Effect.gen(function*() {
+    const story = yield* careerStory(() => ["ExtraAction"])
+    story.send(click(7, 5)).send(click(8, 5))
+    expect(story.model.action?.traits).not.toContain("ExtraAction")
+    story.send(click(8, 4))
+    expect(story.model.action).toMatchObject({
+      kind: "Move",
+      route: "Run",
+      traits: ["ExtraAction"]
+    })
   })))

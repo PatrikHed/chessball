@@ -128,6 +128,15 @@ interface Reach {
   readonly tile: Tile
   /** Squares crossed on the way there, without either end. Empty for a leap. */
   readonly path: ReadonlyArray<Tile>
+  readonly bonus?: BonusStart
+}
+
+export type MoveBonus = "SideStep" | "BackStep" | "CheckersJump"
+
+interface BonusStart {
+  readonly tile: Tile
+  readonly bonus: MoveBonus
+  readonly jumped?: Piece
 }
 
 /**
@@ -182,20 +191,20 @@ const uniqueByTile = <A extends { readonly tile: Tile }>(
 const bonusStarts = (
   grid: Grid,
   piece: Piece
-): ReadonlyArray<Tile> => {
-  const out: Array<Tile> = []
+): ReadonlyArray<BonusStart> => {
+  const out: Array<BonusStart> = []
   const { x, y } = piece.tile
   const empty = (tile: Tile) =>
     onBoard(tile.x, tile.y) && grid[indexOf(tile)] === undefined
   if (hasAbility(piece, "SideStep")) {
     for (const dy of [-1, 1]) {
       const tile = { x, y: y + dy }
-      if (empty(tile)) out.push(tile)
+      if (empty(tile)) out.push({ tile, bonus: "SideStep" })
     }
   }
   if (hasAbility(piece, "BackStep")) {
     const tile = { x: x - forward(piece.side), y }
-    if (empty(tile)) out.push(tile)
+    if (empty(tile)) out.push({ tile, bonus: "BackStep" })
   }
   if (hasAbility(piece, "CheckersJump")) {
     for (const [dx, dy] of [[1, 1], [1, -1], [-1, 1], [-1, -1]] as const) {
@@ -204,7 +213,7 @@ const bonusStarts = (
       const jumped = onBoard(over.x, over.y) ? grid[indexOf(over)] : undefined
       if (
         jumped !== undefined && jumped.side !== piece.side && empty(land)
-      ) out.push(land)
+      ) out.push({ tile: land, bonus: "CheckersJump", jumped })
     }
   }
   return out
@@ -220,15 +229,50 @@ const moveReach = (match: Match, grid: Grid, piece: Piece) => {
   const landingGrid = grid.slice()
   landingGrid[indexOf(piece.tile)] = undefined
   for (const start of bonusStarts(grid, piece)) {
-    out.push({ tile: start, path: [] })
-    const stepped = { ...piece, tile: start }
+    out.push({ tile: start.tile, path: [], bonus: start })
+    const stepped = { ...piece, tile: start.tile }
     for (const pattern of patterns) {
       for (const run of reach(landingGrid, stepped, pattern, shorter)) {
-        out.push({ tile: run.tile, path: [start, ...run.path] })
+        out.push({
+          tile: run.tile,
+          path: [start.tile, ...run.path],
+          bonus: start
+        })
       }
     }
   }
   return out
+}
+
+export interface MoveRoute {
+  readonly bonus: MoveBonus | null
+  readonly via: Tile | null
+  readonly jumped: Piece | undefined
+  readonly extended: boolean
+}
+
+/** How a run gets to its square: which bonus step it uses, and whether it needed extra range. */
+export const moveRouteFor = (
+  match: Match,
+  piece: Piece,
+  to: Tile
+): MoveRoute | undefined => {
+  const grid = gridOf(match)
+  if (grid[indexOf(to)] !== undefined) return undefined
+  const route = moveReach(match, grid, piece).find(({ tile }) =>
+    sameTile(tile, to)
+  )
+  if (route === undefined) return undefined
+  const base = moveReach(match, grid, {
+    ...piece,
+    ranges: { ...piece.ranges, move: 0 }
+  })
+  return {
+    bonus: route.bonus?.bonus ?? null,
+    via: route.bonus?.tile ?? null,
+    jumped: route.bonus?.jumped,
+    extended: !base.some(({ tile }) => sameTile(tile, to))
+  }
 }
 
 /** Empty squares a piece can run to. */

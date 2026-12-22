@@ -16,6 +16,7 @@ import {
   isCheck,
   kicksFor,
   longPassFor,
+  moveRouteFor,
   movesFor,
   outcomesOf,
   pieceById,
@@ -516,6 +517,51 @@ describe("career abilities", () => {
     const match = withPiece(base, "rook", { abilities: ["CheckersJump"] })
     expect(runs(match, "rook")).toContain("7,6")
     expect(runs(match, "rook")).toContain("10,6")
+  })
+
+  test("move routes name the bonus step, jumped piece and extra range", () => {
+    const side = withPiece(
+      board([["rook", "Ivory", "Rook", at(5, 4)]], at(0, 0)),
+      "rook",
+      { abilities: ["SideStep"] }
+    )
+    expect(moveRouteFor(side, pieceById(side, "rook")!, at(9, 3))).toMatchObject({
+      bonus: "SideStep",
+      via: at(5, 3),
+      extended: false
+    })
+
+    const back = withPiece(
+      board([["knight", "Ivory", "Knight", at(5, 4)]], at(0, 0)),
+      "knight",
+      { abilities: ["BackStep"] }
+    )
+    expect(moveRouteFor(back, pieceById(back, "knight")!, at(2, 5)))
+      .toMatchObject({ bonus: "BackStep", via: at(4, 4) })
+
+    const jump = withPiece(
+      board([
+        ["rook", "Ivory", "Rook", at(5, 4)],
+        ["enemy", "Ebony", "Pawn", at(6, 5)]
+      ], at(0, 0)),
+      "rook",
+      { abilities: ["CheckersJump"] }
+    )
+    expect(moveRouteFor(jump, pieceById(jump, "rook")!, at(7, 6))).toMatchObject({
+      bonus: "CheckersJump",
+      via: at(7, 6),
+      jumped: { id: "enemy" }
+    })
+
+    const ranged = withPiece(
+      board([["rook", "Ivory", "Rook", at(5, 4)]], "rook"),
+      "rook",
+      { ranges: { move: 1, pass: 0, tackle: 0, shot: 0 } }
+    )
+    expect(moveRouteFor(ranged, pieceById(ranged, "rook")!, at(9, 4)))
+      .toMatchObject({ bonus: null, extended: true })
+    expect(moveRouteFor(ranged, pieceById(ranged, "rook")!, at(7, 4)))
+      .toMatchObject({ bonus: null, extended: false })
   })
 
   test("extra action lets a piece run twice in a turn", () => {

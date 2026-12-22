@@ -206,6 +206,13 @@ button:disabled { cursor: default; }
   padding: calc(var(--t) * 0.03);
   transition: transform 340ms cubic-bezier(0.3, 0.7, 0.3, 1);
 }
+.piece, .ball {
+  --start-x: calc(var(--start-dx, 0) * var(--t));
+  --start-y: calc(var(--start-dy, 0) * var(--t));
+  --via-x: calc(var(--via-dx, 0) * var(--t));
+  --via-y: calc(var(--via-dy, 0) * var(--t));
+}
+.piece.is-staged, .ball.is-staged { transition: none; }
 .piece .figure { transition: rotate 220ms ease-out, translate 160ms ease-out, filter 200ms; transform-origin: 50% 84%; }
 .piece-motion { width: 100%; height: 100%; }
 .piece.is-selected .figure { translate: 0 -9%; }
@@ -217,6 +224,16 @@ button:disabled { cursor: default; }
 
 .piece-motion.motion-move .figure,
 .piece-motion.motion-swap .figure { animation: piece-hop 340ms cubic-bezier(0.3, 0.7, 0.3, 1); }
+.piece-motion.motion-side-step { animation: stage-side-step 500ms cubic-bezier(0.3, 0.7, 0.3, 1) both; }
+.piece-motion.motion-back-step { animation: stage-back-step 500ms cubic-bezier(0.3, 0.7, 0.3, 1) both; }
+.piece-motion.motion-checkers-jump { animation: stage-checkers-jump 620ms cubic-bezier(0.3, 0.7, 0.3, 1) both; }
+.piece-motion.motion-side-step .figure { animation: piece-side-step 500ms ease-in-out; }
+.piece-motion.motion-back-step .figure { animation: piece-back-step 500ms ease-in-out; }
+.piece-motion.motion-checkers-jump .figure { animation: piece-checkers-jump 620ms ease-in-out; }
+.piece-motion.motion-jumped .figure { animation: piece-jumped 360ms ease-in-out 160ms both; }
+.piece-motion.motion-extra .figure { animation: piece-double-hop 480ms cubic-bezier(0.3, 0.7, 0.3, 1); }
+.piece-motion.motion-dash .figure { animation: piece-dash 360ms ease-out; }
+.piece-motion.motion-rally .figure { animation: piece-rally 460ms ease-out; }
 .piece-motion.motion-pass .figure,
 .piece-motion.motion-clear .figure { animation: piece-kick 340ms ease-out; }
 .piece-motion.motion-shoot .figure { animation: piece-shot 460ms ease-out; }
@@ -224,6 +241,28 @@ button:disabled { cursor: default; }
 .piece-motion.motion-dodge .figure { animation: piece-dodge 340ms ease-in-out; }
 .piece-motion.motion-tackled .figure { animation: piece-fall 380ms cubic-bezier(0.35, 0, 0.75, 1) both; }
 .piece-motion.motion-catch .figure { animation: piece-catch 180ms ease-out var(--catch-delay, 230ms) both; }
+@keyframes stage-side-step {
+  0% { transform: translate(var(--start-x), var(--start-y)); }
+  38%, 46% { transform: translate(var(--via-x), var(--via-y)); }
+  100% { transform: none; }
+}
+@keyframes stage-back-step {
+  0% { transform: translate(var(--start-x), var(--start-y)); }
+  34%, 46% { transform: translate(var(--via-x), var(--via-y)); }
+  100% { transform: none; }
+}
+@keyframes stage-checkers-jump {
+  0% { transform: translate(var(--start-x), var(--start-y)); }
+  12% { transform: translate(var(--start-x), calc(var(--start-y) + var(--t) * 0.03)); }
+  50% {
+    transform: translate(
+      calc((var(--start-x) + var(--via-x)) * 0.5),
+      calc((var(--start-y) + var(--via-y)) * 0.5 - var(--t) * 0.72)
+    );
+  }
+  78%, 84% { transform: translate(var(--via-x), var(--via-y)); }
+  100% { transform: none; }
+}
 @keyframes piece-hop {
   0% { transform: translateY(0) scale(1); }
   35% { transform: translateY(-4%) scale(1.03); }
@@ -266,6 +305,52 @@ button:disabled { cursor: default; }
   45% { transform: translateY(-5%) scale(1.04); }
   100% { transform: none; }
 }
+@keyframes piece-side-step {
+  0% { transform: none; }
+  20% { transform: translateY(-3%) rotate(-6deg) scale(0.98, 1.03); }
+  38% { transform: translateY(0) rotate(5deg) scale(1.04, 0.96); }
+  48% { transform: none; }
+  68% { transform: translateY(-12%) scale(1.02); }
+  100% { transform: none; }
+}
+@keyframes piece-back-step {
+  0% { transform: none; }
+  20% { transform: translateY(3%) rotate(5deg) scale(0.98, 1.02); }
+  36% { transform: translateY(-4%) rotate(-4deg); }
+  60% { transform: translateY(-12%) scale(1.02); }
+  100% { transform: none; }
+}
+@keyframes piece-checkers-jump {
+  0% { transform: none; }
+  16% { transform: translateY(2%) scale(0.9, 1.06); }
+  48% { transform: rotate(-10deg) scale(1.08); }
+  80% { transform: scale(0.94, 1.04); }
+  100% { transform: none; }
+}
+@keyframes piece-jumped {
+  0%, 100% { transform: none; }
+  45% { transform: translateY(5%) scale(1.02, 0.82); }
+}
+@keyframes piece-double-hop {
+  0% { transform: none; }
+  22% { transform: translateY(-12%) scale(1.02); }
+  40% { transform: translateY(0) scale(0.98, 1.03); }
+  62% { transform: translateY(-16%) scale(1.03); }
+  82% { transform: translateY(0); }
+  100% { transform: none; }
+}
+@keyframes piece-dash {
+  0% { transform: none; }
+  35% { transform: translate(var(--push-x), var(--push-y)) scale(1.08, 0.92); }
+  70% { transform: translate(var(--push-x), var(--push-y)) scale(1.03, 0.97); }
+  100% { transform: none; }
+}
+@keyframes piece-rally {
+  0% { transform: none; }
+  28% { transform: scale(0.9, 1.08); }
+  55% { transform: translateY(-4%) scale(1.12); }
+  100% { transform: none; }
+}
 
 .ball { transition: transform 360ms cubic-bezier(0.25, 0.6, 0.3, 1); }
 .ball-skin, .fx-ball {
@@ -280,6 +365,9 @@ button:disabled { cursor: default; }
 .ball.is-held .ball-skin { left: 62%; top: 62%; }
 .ball.is-flying .ball-skin { animation: fx-ball-reveal 1ms linear 360ms backwards; }
 .ball.is-flying-shoot .ball-skin { animation-delay: 540ms; }
+.ball.is-staged.stage-side-step .ball-skin { animation: stage-side-step 500ms cubic-bezier(0.3, 0.7, 0.3, 1) both; }
+.ball.is-staged.stage-back-step .ball-skin { animation: stage-back-step 500ms cubic-bezier(0.3, 0.7, 0.3, 1) both; }
+.ball.is-staged.stage-checkers-jump .ball-skin { animation: stage-checkers-jump 620ms cubic-bezier(0.3, 0.7, 0.3, 1) both; }
 @keyframes fx-ball-reveal { from { opacity: 0; } to { opacity: 1; } }
 
 .fx-layer { position: absolute; inset: 0; z-index: 3; pointer-events: none; }
@@ -294,6 +382,12 @@ button:disabled { cursor: default; }
 .fx-trail-clear { stroke: #78ffc8; stroke-width: 0.12; }
 .fx-trail-shoot { stroke: white; stroke-width: 0.16; animation-delay: 120ms; animation-duration: 400ms; }
 .fx-trail-shoot.fx-outcome-scored { stroke: var(--gold); }
+.fx-trail-side-step { stroke: var(--gold); stroke-width: 0.09; animation-duration: 240ms; }
+.fx-trail-back-step { stroke: var(--run); stroke-width: 0.09; animation-duration: 260ms; }
+.fx-trail-checkers-jump { stroke: var(--gold); stroke-width: 0.13; animation-duration: 540ms; }
+.fx-trail-dash { stroke: #d9f2ff; stroke-width: 0.08; animation-duration: 340ms; }
+.fx-dash-1 { opacity: 0.8; }
+.fx-dash-0, .fx-dash-2 { stroke-width: 0.055; }
 @keyframes fx-trail {
   0% { stroke-dashoffset: 1; opacity: 0.1; }
   25% { opacity: 1; }
@@ -342,7 +436,9 @@ button:disabled { cursor: default; }
   border-radius: 50%;
   opacity: 0;
   animation: fx-ring 360ms ease-out both;
+  animation-delay: var(--ring-delay, 0ms);
 }
+.fx-ring-late { animation-delay: calc(var(--ring-delay, 0ms) + 150ms); }
 .fx-flash {
   position: absolute;
   inset: 22%;
@@ -350,9 +446,25 @@ button:disabled { cursor: default; }
   background: radial-gradient(circle, currentColor 0 18%, transparent 68%);
   opacity: 0;
   animation: fx-flash 420ms ease-out both;
+  animation-delay: var(--ring-delay, 0ms);
 }
 .fx-landing { color: rgb(255 255 255 / 0.85); }
 .fx-landing .fx-ring { inset: 4%; border-width: 2px; animation-duration: 320ms; }
+.fx-landing-mid .fx-ring { inset: 18%; animation-duration: 240ms; }
+.fx-landing-checkers-jump { color: var(--gold); }
+.fx-landing-checkers-jump .fx-ring { border-width: 4px; animation-duration: 400ms; }
+.fx-landing-side-step { color: var(--gold); }
+.fx-landing-back-step { color: var(--run); }
+.fx-jump-over { color: var(--gold); }
+.fx-jump-over .fx-ring { inset: 26%; border-width: 2px; animation-duration: 360ms; }
+.fx-promote { color: var(--gold); }
+.fx-promote .fx-ring, .fx-promote .fx-flash { animation-duration: 520ms; }
+.fx-rally { color: var(--gold); }
+.fx-rally .fx-ring {
+  inset: calc(var(--t) * -2.05);
+  border-width: 2px;
+  animation-duration: 620ms;
+}
 .fx-tackle { color: var(--danger); }
 .fx-tackle.fx-outcome-dodged { color: var(--gold); }
 .fx-tackle.fx-outcome-dodged .fx-ring { border-style: dashed; }
@@ -361,12 +473,14 @@ button:disabled { cursor: default; }
 .fx-shot.fx-outcome-blocked { color: var(--danger); }
 .fx-shot .fx-ring, .fx-shot .fx-flash { animation-delay: 500ms; animation-duration: 420ms; }
 @keyframes fx-ring {
-  0% { transform: scale(0.25); opacity: 0.9; }
+  0% { transform: scale(0.25); opacity: 0; }
+  8% { opacity: 0.9; }
   65% { opacity: 0.5; }
   100% { transform: scale(1.65); opacity: 0; }
 }
 @keyframes fx-flash {
-  0% { transform: scale(0.4); opacity: 0.95; }
+  0% { transform: scale(0.4); opacity: 0; }
+  10% { opacity: 0.95; }
   100% { transform: scale(1.4); opacity: 0; }
 }
 
@@ -589,6 +703,12 @@ button:disabled { cursor: default; }
   .piece {
     --push-x: calc(var(--dir-y, 0) * 18%);
     --push-y: calc(var(--dir-x, 0) * -18%);
+  }
+  .piece, .ball {
+    --start-x: calc(var(--start-dy, 0) * var(--t));
+    --start-y: calc(var(--start-dx, 0) * var(--t) * -1);
+    --via-x: calc(var(--via-dy, 0) * var(--t));
+    --via-y: calc(var(--via-dx, 0) * var(--t) * -1);
   }
   .fx-flight {
     --sx: calc((var(--dy) + var(--ox, 0)) * var(--t));

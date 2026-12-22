@@ -43,7 +43,8 @@ export const ActionKind = Schema.Literals([
   "Shoot",
   "Tackle",
   "Swap",
-  "Clear"
+  "Clear",
+  "Rally"
 ])
 export type ActionKind = typeof ActionKind.Type
 
@@ -62,6 +63,21 @@ export const ActionOutcome = Schema.Literals([
 ])
 export type ActionOutcome = typeof ActionOutcome.Type
 
+export const MoveRoute = Schema.Literals([
+  "Run",
+  "SideStep",
+  "BackStep",
+  "CheckersJump"
+])
+export type MoveRoute = typeof MoveRoute.Type
+
+export const MoveTrait = Schema.Literals([
+  "Extended",
+  "ExtraAction",
+  "Promoted"
+])
+export type MoveTrait = typeof MoveTrait.Type
+
 export const GameAction = Schema.Struct({
   id: Schema.Number,
   kind: ActionKind,
@@ -70,7 +86,12 @@ export const GameAction = Schema.Struct({
   on: Schema.NullOr(Schema.String),
   from: Tile,
   to: Tile,
-  outcome: ActionOutcome
+  outcome: ActionOutcome,
+  route: MoveRoute,
+  via: Schema.NullOr(Tile),
+  jumped: Schema.NullOr(Schema.String),
+  traits: Schema.Array(MoveTrait),
+  carried: Schema.Boolean
 })
 export type GameAction = typeof GameAction.Type
 

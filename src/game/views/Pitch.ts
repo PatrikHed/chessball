@@ -47,6 +47,23 @@ const direction = (dx: number, dy: number) => ({
   "--dir-y": String(sign(dy))
 })
 
+const routeSlug = (route: GameAction["route"]): string =>
+  route === "CheckersJump" ? "checkers-jump" : route.toLowerCase()
+
+const stagedRoute = (action: GameAction | null): GameAction["route"] | null =>
+  action !== null && action.kind === "Move" && action.route !== "Run" &&
+    action.via !== null
+    ? action.route
+    : null
+
+const stagedVars = (action: GameAction): Record<string, string> =>
+  action.via === null ? {} : {
+    "--start-dx": String(action.from.x - action.to.x),
+    "--start-dy": String(action.from.y - action.to.y),
+    "--via-dx": String(action.via.x - action.to.x),
+    "--via-dy": String(action.via.y - action.to.y)
+  }
+
 interface Motion {
   readonly className: string
   readonly vars: Record<string, string>
@@ -54,14 +71,30 @@ interface Motion {
 
 const motionFor = (action: GameAction | null, piece: Piece): Motion | null => {
   if (action === null) return null
+  if (action.jumped === piece.id) {
+    return { className: "motion-jumped", vars: {} }
+  }
   const toward = direction(
     action.to.x - action.from.x,
     action.to.y - action.from.y
   )
   if (action.by === piece.id) {
     switch (action.kind) {
-      case "Move":
+      case "Move": {
+        if (action.route !== "Run" && action.via !== null) {
+          return {
+            className: `motion-${routeSlug(action.route)}`,
+            vars: stagedVars(action)
+          }
+        }
+        if (action.traits.includes("ExtraAction")) {
+          return { className: "motion-extra", vars: toward }
+        }
+        if (action.traits.includes("Extended")) {
+          return { className: "motion-dash", vars: toward }
+        }
         return { className: "motion-move", vars: {} }
+      }
       case "Pass":
         return { className: "motion-pass", vars: toward }
       case "Clear":
@@ -72,6 +105,8 @@ const motionFor = (action: GameAction | null, piece: Piece): Motion | null => {
         return { className: "motion-tackle", vars: toward }
       case "Swap":
         return { className: "motion-swap", vars: {} }
+      case "Rally":
+        return { className: "motion-rally", vars: {} }
     }
   }
   if (action.on === piece.id) {
@@ -196,6 +231,9 @@ export const pitch = GameDef.fragment((h, model: GameModel) => {
   const ready = new Set(rival ? [] : readyPieces(model).map(({ id }) => id))
   const carrier = carrierOf(match)
   const check = isCheck(match)
+  const staged = stagedRoute(action)
+  const ballStaged = staged !== null && action !== null && action.kind === "Move" &&
+    action.carried
 
   const square = (tile: Tile, goal: boolean) => {
     const target = targets.get(tileKey(tile))
@@ -243,6 +281,8 @@ export const pitch = GameDef.fragment((h, model: GameModel) => {
         h.div.class("pieces").children(
           match.pieces.map((piece) => {
             const motion = motionFor(action, piece)
+            const stagedPiece = staged !== null && action !== null &&
+              action.by === piece.id
             return h.div.key(piece.id).class(
               "piece",
               `piece-${piece.side.toLowerCase()}`,
@@ -252,7 +292,9 @@ export const pitch = GameDef.fragment((h, model: GameModel) => {
               piece.side === match.side && !rival && !ready.has(piece.id) &&
                 match.status._tag === "Playing" && "is-spent",
               check && piece.kind === "King" && piece.side === match.side &&
-                "in-check"
+                "in-check",
+              stagedPiece && "is-staged",
+              stagedPiece && staged !== null && `stage-${routeSlug(staged)}`
             ).style({ ...at(piece.tile), ...(motion?.vars ?? {}) }).children(
               motion === null || action === null
                 ? Figure(h, piece.kind, piece.side, otherKindsOf(piece))
@@ -270,12 +312,17 @@ export const pitch = GameDef.fragment((h, model: GameModel) => {
             action !== null &&
               (action.kind === "Pass" || action.kind === "Clear" ||
                 action.kind === "Shoot") && "is-flying",
-            action !== null && action.kind === "Shoot" && "is-flying-shoot"
-          ).style(at(ballTile(match))).children(
+            action !== null && action.kind === "Shoot" && "is-flying-shoot",
+            ballStaged && "is-staged",
+            ballStaged && staged !== null && `stage-${routeSlug(staged)}`
+          ).style({
+            ...at(ballTile(match)),
+            ...(ballStaged && action !== null ? stagedVars(action) : {})
+          }).children(
             h.span.key(
               action !== null &&
                 (action.kind === "Pass" || action.kind === "Clear" ||
-                  action.kind === "Shoot")
+                  action.kind === "Shoot" || ballStaged)
                 ? `ball-skin-${action.id}`
                 : "ball-skin"
             ).class("ball-skin")

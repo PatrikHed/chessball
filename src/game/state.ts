@@ -1,9 +1,10 @@
 import { sameTile, type Side, type Tile } from "../domain/Board.ts"
 import { type Match, newMatch, ORDERS_PER_TURN } from "../domain/Match.ts"
-import type { Piece } from "../domain/Piece.ts"
+import { hasAbility, type Piece } from "../domain/Piece.ts"
 import {
   holdsBall,
   type MatchEvent,
+  moveRouteFor,
   pieceById,
   playSeeded,
   type Step
@@ -14,6 +15,7 @@ import type {
   GameAction,
   GameModel,
   LogEntry,
+  MoveTrait,
   Opponent
 } from "./GameDef.ts"
 import { hasOrders, type Target, targetsFor, tileKey } from "./targets.ts"
@@ -103,6 +105,7 @@ const actionOf = (
   if (step._tag === "Swap") {
     const first = pieceById(before, step.first)!
     const second = pieceById(before, step.second)!
+    const promoted = findEvent(events, "Promoted")
     return {
       id,
       side: first.side,
@@ -111,17 +114,50 @@ const actionOf = (
       from: first.tile,
       to: second.tile,
       kind: "Swap",
-      outcome: "Done"
+      outcome: "Done",
+      route: "Run",
+      via: null,
+      jumped: null,
+      traits: promoted === undefined ? [] : ["Promoted"],
+      carried: false
     }
   }
   if (!("id" in step)) return null
   const actor = pieceById(before, step.id)
   if (actor === undefined) return null
-  const base = { id, side: actor.side, by: actor.id, from: actor.tile }
+  const base = {
+    id,
+    side: actor.side,
+    by: actor.id,
+    from: actor.tile,
+    route: "Run" as const,
+    via: null,
+    jumped: null,
+    traits: [] as ReadonlyArray<MoveTrait>,
+    carried: holdsBall(before, actor)
+  }
 
   switch (step._tag) {
-    case "Move":
-      return { ...base, kind: "Move", on: null, to: step.to, outcome: "Done" }
+    case "Move": {
+      const route = moveRouteFor(before, actor, step.to)
+      const traits: Array<MoveTrait> = []
+      if (route?.extended === true) traits.push("Extended")
+      if (hasAbility(actor, "ExtraAction") && actor.ran) {
+        traits.push("ExtraAction")
+      }
+      if (findEvent(events, "Promoted")?.by === actor.id) traits.push("Promoted")
+      return {
+        ...base,
+        kind: "Move",
+        on: null,
+        to: step.to,
+        outcome: "Done",
+        route: route?.bonus ?? "Run",
+        via: route?.via ?? null,
+        jumped: route?.jumped?.id ?? null,
+        traits
+      }
+    }
     case "Pass": {
       const intercepted = findEvent(events, "Intercepted")
       if (intercepted !== undefined) {
@@ -227,6 +263,14 @@ const actionOf = (
         outcome: dodged ? "Dodged" : tackled?.stole ? "Stole" : "KnockedDown"
       }
     }
+    case "Rally":
+      return {
+        ...base,
+        kind: "Rally",
+        on: null,
+        to: actor.tile,
+        outcome: "Done"
+      }
     default:
       return null
   }
@@ -295,7 +339,16 @@ export const undo = (model: GameModel): GameModel => {
   }
 }
 
-/** How long the rival waits, so that a roll can be read before the next order. */
-export const rivalPause = (model: GameModel): number =>
-  model.headline === null ? 420 : 1300
+/** How long the rival waits, so that a roll or a movement animation can be read. */
+export const rivalPause = (model: GameModel): number => {
+  if (model.headline !== null) return 1300
+  const action = model.action
+  if (action === null) return 420
+  if (
+    action.kind === "Move" &&
+    (action.route !== "Run" || action.traits.length > 0)
+  ) return 820
+  if (action.kind === "Rally") return 760
+  return 420
+}
 

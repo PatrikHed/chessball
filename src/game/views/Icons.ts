@@ -34,6 +34,8 @@ export type IconName =
   | "knight"
   | "pawn"
   | "random"
+  | "soundOn"
+  | "soundOff"
 
 export const abilityIconName = (ability: Ability): IconName => {
   switch (ability) {
@@ -476,6 +478,13 @@ const contents = <M>(h: Html.H<M>, name: IconName) => {
         fill(star(28, 8, 1.6)),
         thin("M4 9l3 2M27 27l3-2")
       ]
+    case "soundOn":
+      return [
+        fill("M4 12h5l8-7v22l-8-7H4z"),
+        pus("M21 12a6 6 0 0 1 0 8M25 8a12 12 0 0 1 0 16")
+      ]
+    case "soundOff":
+      return [fill("M4 12h5l8-7v22l-8-7H4z"), pus("M22 12l8 8M30 12l-8 8")]
   }
 }
 

@@ -36,6 +36,7 @@ const keys: ReadonlyArray<readonly [key: string, does: string]> = [
   ["D", "Show where they can tackle"],
   ["U", "Undo, until dice are rolled"],
   ["E", "End the turn"],
+  ["M", "Turn sound on or off"],
   ["Esc", "Let go of the piece"]
 ]
 

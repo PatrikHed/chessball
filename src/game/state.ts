@@ -276,8 +276,14 @@ const actionOf = (
   }
 }
 
-/** Plays a step and moves everything the screen shows along with it. */
-export const advance = (model: GameModel, step: Step): GameModel => {
+/**
+ * Plays a step and moves everything the screen shows along with it. The events
+ * come back too, for the sounds.
+ */
+export const advance = (model: GameModel, step: Step): {
+  readonly model: GameModel
+  readonly events: ReadonlyArray<MatchEvent>
+} => {
   const before = model.match
   const { events, match, rolled } = playSeeded(before, step)
   let id = model.log[0]?.id ?? 0
@@ -299,7 +305,7 @@ export const advance = (model: GameModel, step: Step): GameModel => {
       piece !== undefined && piece.side === match.side && hasOrders(match, piece)
     )
 
-  return {
+  const advanced: GameModel = {
     ...model,
     match,
     selected: next?.id ?? null,
@@ -322,6 +328,7 @@ export const advance = (model: GameModel, step: Step): GameModel => {
       ? model.substituteFirst
       : null
   }
+  return { model: advanced, events }
 }
 
 export const undo = (model: GameModel): GameModel => {

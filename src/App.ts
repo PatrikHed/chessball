@@ -56,7 +56,8 @@ export const AppMessage = UiSchema.TaggedEnum({
   ClickedAbandonCareer: {},
   ClickedBackToSetup: {},
   CareerFinished: { won: Schema.Boolean },
-  LeftGame: {}
+  LeftGame: {},
+  ToggledSound: {}
 })
 
 /** Every match gets its own dice. */
@@ -90,6 +91,27 @@ const clearCareer = (): void => {
     }
   } catch {
     return
+  }
+}
+
+const MUTED_KEY = "chessball.muted"
+
+const saveMuted = (muted: boolean): void => {
+  try {
+    if (typeof localStorage !== "undefined") {
+      localStorage.setItem(MUTED_KEY, String(muted))
+    }
+  } catch {
+    return
+  }
+}
+
+const loadMuted = (): boolean => {
+  try {
+    return typeof localStorage !== "undefined" &&
+      localStorage.getItem(MUTED_KEY) === "true"
+  } catch {
+    return false
   }
 }
 
@@ -131,7 +153,8 @@ const AppDef = Html.component({
     seed: Schema.NullOr(Schema.Number),
     career: Schema.NullOr(Career),
     draft: Schema.NullOr(Draft),
-    over: Schema.NullOr(Outcome)
+    over: Schema.NullOr(Outcome),
+    muted: Schema.Boolean
   }),
   message: AppMessage
 })
@@ -432,7 +455,8 @@ export const App = AppDef.make({
       seed: null,
       career: saved,
       draft: null,
-      over: null
+      over: null,
+      muted: loadMuted()
     }
   },
 
@@ -583,7 +607,12 @@ export const App = AppDef.make({
       })
     },
     LeftGame: ($) =>
-      $.evolve({ seed: null, draft: null, over: null })
+      $.evolve({ seed: null, draft: null, over: null }),
+    ToggledSound: ($) => {
+      const muted = !$.model.muted
+      saveMuted(muted)
+      return $.evolve({ muted })
+    }
   },
 
   head: () => [Head.title("Chess Ball")],
@@ -602,6 +631,7 @@ export const App = AppDef.make({
               opponent: careerLevel(model.career),
               pace: model.career.pace,
               seed: model.seed,
+              muted: model.muted,
               career: {
                 round: model.career.round,
                 rounds: CAREER_ROUNDS,
@@ -614,7 +644,8 @@ export const App = AppDef.make({
             },
             onEmit: {
               Left: () => AppMessage.LeftGame(),
-              CareerFinished: ({ won }) => AppMessage.CareerFinished({ won })
+              CareerFinished: ({ won }) => AppMessage.CareerFinished({ won }),
+              ToggledSound: () => AppMessage.ToggledSound()
             }
           })
           : Game(h, {
@@ -622,11 +653,13 @@ export const App = AppDef.make({
             props: {
               opponent: model.opponent,
               pace: model.pace,
-              seed: model.seed
+              seed: model.seed,
+              muted: model.muted
             },
             onEmit: {
               Left: () => AppMessage.LeftGame(),
-              CareerFinished: () => AppMessage.LeftGame()
+              CareerFinished: () => AppMessage.LeftGame(),
+              ToggledSound: () => AppMessage.ToggledSound()
             }
           })
         : model.draft !== null && model.career !== null

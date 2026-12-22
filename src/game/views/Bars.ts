@@ -10,6 +10,7 @@ import {
 } from "../../domain/Rules.ts"
 import { isRivalTurn, readyPieces, selectedPiece, targetAt } from "../state.ts"
 import { effectiveAim } from "../targets.ts"
+import { Glyph } from "./Icons.ts"
 import { titles } from "./Panel.ts"
 
 export const scoreboard = GameDef.fragment((h, model: GameModel) => {
@@ -48,8 +49,17 @@ export const scoreboard = GameDef.fragment((h, model: GameModel) => {
       ),
       team("Ebony")
     ),
-    h.button.attr("type", "button").class("button button-quiet rules-button")
-      .on("click", GameMessage.OpenedRules()).children("How to play")
+    h.div.class("scoreboard-buttons").children(
+      h.button.attrs({
+        type: "button",
+        "aria-label": h.props.muted ? "Turn sound on" : "Turn sound off",
+        title: h.props.muted ? "Turn sound on (M)" : "Turn sound off (M)"
+      }).class("button button-quiet sound-button")
+        .on("click", GameMessage.ToggledSound())
+        .children(Glyph(h, h.props.muted ? "soundOff" : "soundOn")),
+      h.button.attr("type", "button").class("button button-quiet")
+        .on("click", GameMessage.OpenedRules()).children("How to play")
+    )
   )
 })
 

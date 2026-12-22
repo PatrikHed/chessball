@@ -35,7 +35,7 @@ import {
 } from "../state.ts"
 import { type Target, targetsFor, tileKey } from "../targets.ts"
 import { matchBreak } from "./Break.ts"
-import { actionEffects } from "./Effects.ts"
+import { actionEffects, routeSlug } from "./Effects.ts"
 import { Figure } from "./Token.ts"
 
 const at = ({ x, y }: Tile) => ({ "--x": String(x), "--y": String(y) })
@@ -46,9 +46,6 @@ const direction = (dx: number, dy: number) => ({
   "--dir-x": String(sign(dx)),
   "--dir-y": String(sign(dy))
 })
-
-const routeSlug = (route: GameAction["route"]): string =>
-  route === "CheckersJump" ? "checkers-jump" : route.toLowerCase()
 
 const stagedRoute = (action: GameAction | null): GameAction["route"] | null =>
   action !== null && action.kind === "Move" && action.route !== "Run" &&

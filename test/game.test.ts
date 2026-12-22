@@ -7,13 +7,19 @@ import { Status } from "../src/domain/Match.ts"
 import { carrierOf, MatchEvent, pieceById, Step } from "../src/domain/Rules.ts"
 import { lineUp, type Piece } from "../src/domain/Piece.ts"
 import { GameNoDeps } from "../src/game/Game.ts"
-import { GameEvents, GameMessage, type Opponent } from "../src/game/GameDef.ts"
+import {
+  GameEvents,
+  GameMessage,
+  MoveRoute,
+  type Opponent
+} from "../src/game/GameDef.ts"
 import { selectedPiece } from "../src/game/state.ts"
 import { targetsFor } from "../src/game/targets.ts"
 import { WatchKick } from "../src/game/penalty.ts"
 import { ChooseRivalOrder } from "../src/game/RivalPlayer.ts"
 import { type Cue, cuesFor, PlaySounds, StopSounds } from "../src/game/sounds.ts"
 import { advance, startGame } from "../src/game/state.ts"
+import { routeSlug } from "../src/game/views/Effects.ts"
 
 const click = (x: number, y: number) => GameMessage.ClickedTile({ tile: { x, y } })
 const hover = (x: number, y: number) => GameMessage.HoveredTile({ tile: { x, y } })
@@ -191,6 +197,22 @@ test("a side-step run keeps its bonus route for the animation", () =>
       to: { x: 8, y: 6 }
     })
   })))
+
+// These runs turn the plain slide off, so without their own rules they teleport.
+test("every bonus route has its animations in the stylesheet", async () => {
+  const styles = await Bun.file(
+    new URL("../src/styles.css", import.meta.url)
+  ).text()
+  const missing = MoveRoute.literals.filter((route) => route !== "Run")
+    .map(routeSlug)
+    .flatMap((slug) => [
+      `.piece-motion.motion-${slug} {`,
+      `.ball.is-staged.stage-${slug} .ball-skin {`,
+      `.fx-trail-${slug} {`
+    ])
+    .filter((rule) => !styles.includes(rule))
+  expect(missing).toEqual([])
+})
 
 test("a second run with extra action is marked as the extra hop", () =>
   run(Effect.gen(function*() {

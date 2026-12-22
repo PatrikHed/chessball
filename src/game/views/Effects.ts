@@ -6,8 +6,15 @@ const at = ({ x, y }: Tile) => ({ "--x": String(x), "--y": String(y) })
 
 const center = ({ x, y }: Tile) => ({ x: x + 1.5, y: y + 0.5 })
 
-const routeSlug = (route: GameAction["route"]): string =>
-  route === "CheckersJump" ? "checkers-jump" : route.toLowerCase()
+const routeSlugs = {
+  Run: "run",
+  SideStep: "side-step",
+  BackStep: "back-step",
+  CheckersJump: "checkers-jump"
+} as const satisfies Record<GameAction["route"], string>
+
+/** A route's name in the stylesheet's `motion-`, `stage-` and `fx-` classes. */
+export const routeSlug = (route: GameAction["route"]) => routeSlugs[route]
 
 const flightKinds = new Set<GameAction["kind"]>(["Pass", "Clear", "Shoot"])
 

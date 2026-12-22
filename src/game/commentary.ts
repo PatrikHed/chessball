@@ -27,8 +27,26 @@ export const describe = (match: Match, event: MatchEvent): Line | null => {
     }),
     Intercepted: ({ by, chance, on }) =>
       clash(`${name(by)} cuts out ${name(on)}'s pass (${chance}%).`),
-    Tackled: ({ by, on }) =>
-      clash(`${name(by)} takes the ball off ${name(on)}.`),
+    Tackled: ({ by, on, stole }) =>
+      clash(
+        stole
+          ? `${name(by)} takes the ball off ${name(on)}.`
+          : `${name(by)} knocks ${name(on)} down.`
+      ),
+    Dodged: ({ by, on }) =>
+      clash(`${name(by)} skips past ${name(on)}'s tackle.`),
+    Substituted: ({ first, second }): Line => ({
+      text: `${name(first)} and ${name(second)} swap places.`,
+      tone: "clash"
+    }),
+    Rallied: ({ by }): Line => ({
+      text: `${name(by)} rallies the pieces around them.`,
+      tone: "clash"
+    }),
+    Cleared: ({ by, tile }): Line => ({
+      text: `${name(by)} clears it to ${tileName(tile)}.`,
+      tone: "plain"
+    }),
     Scored: ({ by, chance }): Line => ({
       text: `Goal! ${name(by)} scores from a ${chance}% chance.`,
       tone: "goal"

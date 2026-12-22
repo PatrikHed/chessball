@@ -4,13 +4,18 @@ import { Ball, type Match, newMatch, Status } from "../src/domain/Match.ts"
 import { type Kind, type Piece, profiles } from "../src/domain/Piece.ts"
 import {
   bestShot,
+  canClear,
   canPlay,
+  canRun,
   carrierOf,
   chanceOf,
+  clearTilesFor,
   dangerFrom,
   gridOf,
+  guards,
   isCheck,
   kicksFor,
+  longPassFor,
   movesFor,
   outcomesOf,
   pieceById,
@@ -18,8 +23,10 @@ import {
   playSeeded,
   shotChance,
   shotLinesFor,
+  shotOdds,
   Step,
-  tackleTarget
+  tackleTarget,
+  tackleTargets
 } from "../src/domain/Rules.ts"
 
 const always = () => true
@@ -37,10 +44,19 @@ const board = (
     name: id,
     side,
     kind,
-    tile,
+    kinds: [kind],
     stats: profiles[kind].stats,
+    abilities: [],
+    ranges: { move: 0, pass: 0, tackle: 0, shot: 0 },
+    tile,
+    anchor: tile,
     ran: false,
+    ranAgain: false,
     played: false,
+    playedAgain: false,
+    dodgeUsed: false,
+    tackledExtra: false,
+    captainUsed: false,
     downUntil: 0
   })
   const kings = [
@@ -274,7 +290,7 @@ describe("tackling", () => {
   })
 
   test("it always wins the ball, and the loser misses their next turn", () => {
-    const won = play(match, Step.Tackle({ id: "rook" }), never).match
+    const won = play(match, Step.Tackle({ id: "rook", on: "queen" }), never).match
     expect(carrierOf(won)?.id).toBe("rook")
     const theirs = play(won, Step.EndTurn(), never).match
     expect(canPlay(theirs, pieceById(theirs, "queen")!)).toBe(false)
@@ -288,7 +304,7 @@ describe("tackling", () => {
       ["queen", "Ebony", "Queen", at(12, 5)],
       ["mate", "Ivory", "Pawn", at(11, 7)]
     ], "queen")
-    const won = play(high, Step.Tackle({ id: "rook" }), never).match
+    const won = play(high, Step.Tackle({ id: "rook", on: "queen" }), never).match
     expect(won.orders).toBe(high.orders - 1)
     const passed = play(won, Step.Pass({ id: "rook", to: at(11, 7) }), never).match
     expect(carrierOf(passed)?.id).toBe("mate")
@@ -303,10 +319,10 @@ describe("tackling", () => {
       ["other", "Ivory", "Rook", at(7, 4)],
       ["queen", "Ebony", "Queen", at(6, 4)]
     ], "queen")
-    const won = play(two, Step.Tackle({ id: "rook" }), never).match
+    const won = play(two, Step.Tackle({ id: "rook", on: "queen" }), never).match
     // Even if the ball came straight back to them.
     const back: Match = { ...won, ball: Ball.Held({ by: "queen" }) }
-    expect(() => play(back, Step.Tackle({ id: "other" }), never)).toThrow()
+    expect(() => play(back, Step.Tackle({ id: "other", on: "queen" }), never)).toThrow()
   })
 
 })
@@ -461,4 +477,312 @@ test("danger squares are where a side could tackle after running", () => {
   expect(danger.has(indexOf(at(10, 4)))).toBe(true)
   expect(danger.has(indexOf(at(9, 5)))).toBe(true)
   expect(danger.has(indexOf(at(9, 6)))).toBe(false)
+})
+
+describe("career abilities", () => {
+  const withPiece = (
+    match: Match,
+    id: string,
+    changes: Partial<Piece>
+  ): Match => ({
+    ...match,
+    pieces: match.pieces.map((piece) =>
+      piece.id === id ? { ...piece, ...changes } : piece
+    )
+  })
+
+  test("a side-step lets a piece shift sideways before its run", () => {
+    const base = board([["rook", "Ivory", "Rook", at(5, 4)]], at(0, 0))
+    expect(runs(base, "rook")).not.toContain("9,3")
+    const match = withPiece(base, "rook", { abilities: ["SideStep"] })
+    expect(runs(match, "rook")).toContain("9,3")
+    expect(runs(match, "rook")).toContain("5,3")
+  })
+
+  test("a back-step lets a leaper step backwards before it leaps", () => {
+    const base = board([["knight", "Ivory", "Knight", at(5, 4)]], at(0, 0))
+    expect(runs(base, "knight")).not.toContain("4,4")
+    const match = withPiece(base, "knight", { abilities: ["BackStep"] })
+    expect(runs(match, "knight")).toContain("4,4")
+    expect(runs(match, "knight")).toContain("2,5")
+  })
+
+  test("a checkers jump leaps over an opponent before the run", () => {
+    const base = board([
+      ["rook", "Ivory", "Rook", at(5, 4)],
+      ["enemy", "Ebony", "Pawn", at(6, 5)]
+    ], at(0, 0))
+    expect(runs(base, "rook")).not.toContain("7,6")
+    const match = withPiece(base, "rook", { abilities: ["CheckersJump"] })
+    expect(runs(match, "rook")).toContain("7,6")
+    expect(runs(match, "rook")).toContain("10,6")
+  })
+
+  test("extra action lets a piece run twice in a turn", () => {
+    const start = board([["rook", "Ivory", "Rook", at(5, 4)]], at(0, 0))
+    const match = withPiece(start, "rook", { abilities: ["ExtraAction"] })
+    const once = play(match, Step.Move({ id: "rook", to: at(6, 4) }), never).match
+    expect(canRun(once, pieceById(once, "rook")!)).toBe(true)
+    const twice = play(once, Step.Move({ id: "rook", to: at(7, 4) }), never).match
+    expect(canRun(twice, pieceById(twice, "rook")!)).toBe(false)
+  })
+
+  test("range upgrades reach one square further", () => {
+    const base = board([["rook", "Ivory", "Rook", at(5, 4)]], "rook")
+    expect(runs(base, "rook")).not.toContain("9,4")
+    expect(kicks(base, "rook")).not.toContain("10,4")
+    const move = withPiece(base, "rook", {
+      ranges: { move: 1, pass: 0, tackle: 0, shot: 0 }
+    })
+    expect(runs(move, "rook")).toContain("9,4")
+    expect(kicks(move, "rook")).not.toContain("10,4")
+    const pass = withPiece(base, "rook", {
+      ranges: { move: 0, pass: 1, tackle: 0, shot: 0 }
+    })
+    expect(kicks(pass, "rook")).toContain("10,4")
+    const far = board([
+      ["rook", "Ivory", "Rook", at(5, 4)],
+      ["carrier", "Ebony", "Queen", at(7, 4)]
+    ], "carrier")
+    expect(tackleTarget(far, pieceById(far, "rook")!)).toBeUndefined()
+    const equipped = withPiece(far, "rook", {
+      ranges: { move: 0, pass: 0, tackle: 1, shot: 0 }
+    })
+    expect(tackleTarget(equipped, pieceById(equipped, "rook")!)?.id)
+      .toBe("carrier")
+  })
+
+  test("a ball carrier can tackle an opponent and keep the ball", () => {
+    const base = board([
+      ["rook", "Ivory", "Rook", at(5, 4)],
+      ["queen", "Ebony", "Queen", at(6, 4)]
+    ], "rook")
+    expect(tackleTargets(base, pieceById(base, "rook")!)).toHaveLength(0)
+    const match = withPiece(base, "rook", { abilities: ["CarrierTackle"] })
+    const rook = pieceById(match, "rook")!
+    expect(tackleTargets(match, rook).map(({ id }) => id)).toEqual(["queen"])
+    const { match: after } = play(
+      match,
+      Step.Tackle({ id: "rook", on: "queen" }),
+      never
+    )
+    expect(carrierOf(after)?.id).toBe("rook")
+    expect(after.tackled).toBe(true)
+    expect(pieceById(after, "queen")?.downUntil).toBe(match.turn + 2)
+  })
+
+  test("an attacking piece can tackle off the ball with offensive tackle", () => {
+    const base = board([
+      ["mate", "Ivory", "Queen", at(7, 5)],
+      ["rook", "Ivory", "Rook", at(5, 4)],
+      ["queen", "Ebony", "Queen", at(6, 4)]
+    ], "mate")
+    expect(tackleTargets(base, pieceById(base, "rook")!)).toHaveLength(0)
+    const match = withPiece(base, "rook", { abilities: ["OffensiveTackle"] })
+    const { match: after } = play(
+      match,
+      Step.Tackle({ id: "rook", on: "queen" }),
+      never
+    )
+    expect(carrierOf(after)?.id).toBe("mate")
+    expect(pieceById(after, "queen")?.downUntil).toBe(match.turn + 2)
+  })
+
+  test("Dribbler dodges the first tackle of the match", () => {
+    const base = board([
+      ["carrier", "Ivory", "Queen", at(6, 4)],
+      ["tackler", "Ebony", "Rook", at(5, 4)]
+    ], "carrier", "Ebony")
+    const match = withPiece(base, "carrier", { abilities: ["Dribbler"] })
+    const tackle = Step.Tackle({ id: "tackler", on: "carrier" })
+    const first = play(match, tackle, never)
+    expect(first.events.some(({ _tag }) => _tag === "Dodged")).toBe(true)
+    expect(carrierOf(first.match)?.id).toBe("carrier")
+    expect(pieceById(first.match, "carrier")?.dodgeUsed).toBe(true)
+    const afterTurn = play(play(first.match, Step.EndTurn(), never).match, Step.EndTurn(), never).match
+    const second = play(afterTurn, tackle, never)
+    expect(carrierOf(second.match)?.id).toBe("tackler")
+  })
+
+  test("Garrincha dodges the first tackle each turn", () => {
+    const base = board([
+      ["carrier", "Ivory", "Queen", at(6, 4)],
+      ["tackler", "Ebony", "Rook", at(5, 4)]
+    ], "carrier", "Ebony")
+    const match = withPiece(base, "carrier", { abilities: ["Garrincha"] })
+    const tackle = Step.Tackle({ id: "tackler", on: "carrier" })
+    const first = play(match, tackle, never)
+    expect(carrierOf(first.match)?.id).toBe("carrier")
+    const afterTurn = play(play(first.match, Step.EndTurn(), never).match, Step.EndTurn(), never).match
+    expect(pieceById(afterTurn, "carrier")?.dodgeUsed).toBe(false)
+    const second = play(afterTurn, tackle, never)
+    expect(carrierOf(second.match)?.id).toBe("carrier")
+  })
+
+  test("Tireless allows one tackle beyond the team's one a turn", () => {
+    const base = board([
+      ["mate", "Ivory", "Queen", at(9, 9)],
+      ["rook", "Ivory", "Rook", at(5, 4)],
+      ["a", "Ebony", "Queen", at(6, 4)],
+      ["b", "Ebony", "Queen", at(5, 5)],
+      ["c", "Ebony", "Queen", at(4, 4)]
+    ], "mate")
+    const match = withPiece(base, "rook", {
+      abilities: ["OffensiveTackle", "Tireless"]
+    })
+    const one = play(match, Step.Tackle({ id: "rook", on: "a" }), never).match
+    expect(one.tackled).toBe(true)
+    const two = play(one, Step.Tackle({ id: "rook", on: "b" }), never).match
+    expect(pieceById(two, "b")?.downUntil).toBe(match.turn + 2)
+    expect(pieceById(two, "rook")?.tackledExtra).toBe(true)
+    expect(() => play(two, Step.Tackle({ id: "rook", on: "c" }), never))
+      .toThrow()
+  })
+
+  test("a captain rallies pieces within two squares to run again", () => {
+    const base = board([
+      ["captain", "Ivory", "Queen", at(5, 4)],
+      ["rook", "Ivory", "Rook", at(5, 5)]
+    ], at(0, 0))
+    const match = withPiece(base, "captain", { abilities: ["Captain"] })
+    const moved = play(match, Step.Move({ id: "rook", to: at(5, 6) }), never).match
+    expect(canRun(moved, pieceById(moved, "rook")!)).toBe(false)
+    const rallied = play(moved, Step.Rally({ id: "captain" }), never).match
+    expect(canRun(rallied, pieceById(rallied, "rook")!)).toBe(true)
+    expect(pieceById(rallied, "captain")?.captainUsed).toBe(true)
+    expect(rallied.orders).toBe(moved.orders - 1)
+  })
+
+  test("a substitution swaps two pieces once a match", () => {
+    const base = board([
+      ["rook", "Ivory", "Rook", at(5, 4)],
+      ["knight", "Ivory", "Knight", at(6, 5)]
+    ], at(0, 0))
+    const match: Match = {
+      ...base,
+      substitutionsLeft: { ...base.substitutionsLeft, Ivory: 1 }
+    }
+    const swap = Step.Swap({ first: "rook", second: "knight" })
+    const { match: after } = play(match, swap, never)
+    expect(pieceById(after, "rook")?.tile).toEqual(at(6, 5))
+    expect(pieceById(after, "knight")?.tile).toEqual(at(5, 4))
+    expect(after.substitutionsLeft.Ivory).toBe(0)
+    expect(after.orders).toBe(match.orders)
+    expect(() => play(after, swap, never)).toThrow()
+    expect(() => play(match, Step.Swap({ first: "rook", second: "rook" }), never))
+      .toThrow()
+  })
+
+  test("an extra order raises that side's order limit every turn", () => {
+    const match = newMatch({ seed: 1, pace: "Rapid", ivoryOrders: 6 })
+    expect(match.orders).toBe(6)
+    const ebony = play(match, Step.EndTurn(), never).match
+    expect(ebony.orders).toBe(5)
+    const ivory = play(ebony, Step.EndTurn(), never).match
+    expect(ivory.orders).toBe(6)
+  })
+
+  test("Cannon shot stretches a piece's shooting range", () => {
+    const base = board([["rook", "Ivory", "Rook", at(7, 4)]], "rook")
+    const rook = pieceById(base, "rook")!
+    expect(shotLinesFor(gridOf(base), rook)).toHaveLength(0)
+    const match = withPiece(base, "rook", {
+      ranges: { ...rook.ranges, shot: 2 }
+    })
+    expect(shotLinesFor(gridOf(match), pieceById(match, "rook")!).length)
+      .toBeGreaterThan(0)
+  })
+
+  test("Keeper's reach raises the save floor and stretches guarding", () => {
+    const base = board([
+      ["queen", "Ivory", "Queen", at(12, 4)],
+      ["keeper", "Ebony", "King", at(14, 6)]
+    ], "queen")
+    const line = shotLinesFor(gridOf(base), pieceById(base, "queen")!)
+      .find((candidate) => candidate.target.y === 4)!
+    const normal = shotOdds(base, pieceById(base, "queen")!, line).save
+    const keeper = pieceById(base, "keeper")!
+    const match = withPiece(base, "keeper", {
+      abilities: ["KeeperReach"],
+      ranges: { ...keeper.ranges, tackle: 1 }
+    })
+    const reachedLine = shotLinesFor(gridOf(match), pieceById(match, "queen")!)
+      .find((candidate) => candidate.target.y === 4)!
+    expect(shotOdds(match, pieceById(match, "queen")!, reachedLine).save)
+      .toBeGreaterThan(normal)
+    expect(guards(pieceById(match, "keeper")!, at(12, 6))).toBe(true)
+  })
+
+  test("a keeper clears to a random empty square near the halfway line", () => {
+    const match = board([
+      ["king", "Ivory", "King", at(0, 5)],
+      ["blocker", "Ebony", "Pawn", at(6, 4)]
+    ], "king")
+    expect(canClear(match, pieceById(match, "king")!)).toBe(true)
+    const options = clearTilesFor(match)
+    expect(options.length).toBeGreaterThan(0)
+    for (const tile of options) {
+      expect(Math.abs(tile.x - CENTRE_X)).toBeLessThanOrEqual(2)
+      expect(tile.x === 6 && tile.y === 4).toBe(false)
+    }
+    const picked = Object.assign(never, { pick: () => 2 })
+    const { match: after, events } = play(
+      match,
+      Step.Clear({ id: "king", to: null }),
+      picked
+    )
+    expect(events.some(({ _tag }) => _tag === "Cleared")).toBe(true)
+    expect(after.ball).toEqual(Ball.Loose({ tile: options[2]! }))
+    expect(after.orders).toBe(match.orders - 1)
+    expect(pieceById(after, "king")?.played).toBe(true)
+    const outcomes = outcomesOf(match, Step.Clear({ id: "king", to: null }))
+    expect(outcomes.length).toBe(options.length)
+    expect(outcomes.reduce((sum, { probability }) => sum + probability, 0))
+      .toBeCloseTo(1)
+    const seeded = playSeeded(match, Step.Clear({ id: "king", to: null }))
+    const seededAgain = playSeeded(match, Step.Clear({ id: "king", to: null }))
+    expect(seeded.rolled).toBe(true)
+    expect(seeded.match.ball).toEqual(seededAgain.match.ball)
+  })
+
+  test("Long passer aims the clearance at a chosen square near halfway", () => {
+    const base = board([
+      ["king", "Ivory", "King", at(0, 5)],
+      ["mate", "Ivory", "Knight", at(8, 7)]
+    ], "king")
+    const match = withPiece(base, "king", { abilities: ["LongPasser"] })
+    const king = pieceById(match, "king")!
+    expect(canClear(match, king)).toBe(true)
+    expect(() =>
+      play(match, Step.Clear({ id: "king", to: null }), never)
+    ).toThrow()
+    const aimed = play(
+      match,
+      Step.Clear({ id: "king", to: at(7, 5) }),
+      never
+    )
+    expect(aimed.match.ball).toEqual(Ball.Loose({ tile: at(7, 5) }))
+    expect(pieceById(aimed.match, "king")?.played).toBe(true)
+    const passed = play(
+      match,
+      Step.Clear({ id: "king", to: at(8, 7) }),
+      never
+    ).match
+    expect(carrierOf(passed)?.id).toBe("mate")
+    expect(() =>
+      play(match, Step.Clear({ id: "king", to: at(10, 5) }), never)
+    ).toThrow()
+    expect(longPassFor(match, king, at(10, 5))).toBeUndefined()
+
+    const guarded = board([
+      ["king", "Ivory", "King", at(0, 5)],
+      ["guard", "Ebony", "Rook", at(7, 4)]
+    ], "king")
+    const longMatch = withPiece(guarded, "king", {
+      abilities: ["LongPasser"]
+    })
+    const clear = Step.Clear({ id: "king", to: at(7, 5) })
+    expect(chanceOf(longMatch, clear)).toBeLessThan(100)
+    expect(carrierOf(play(longMatch, clear, always).match)?.id).toBe("guard")
+  })
 })

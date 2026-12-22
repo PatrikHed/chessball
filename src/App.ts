@@ -1,25 +1,107 @@
 import { Command, Head, UiSchema } from "@effect/ui"
 import { Html } from "@effect/ui/html"
 import { Effect, Random, Schema } from "effect"
+import {
+  abilityNames,
+  applyUpgrade,
+  CAREER_ROUNDS,
+  Career,
+  careerLevel,
+  eligibleTargets,
+  matchSeed,
+  newCareer,
+  Upgrade,
+  upgradeNeedsTarget,
+  upgradeOptions,
+  upgradeText,
+  upgradeTitle
+} from "./domain/Career.ts"
 import { minutesPerTurn, Pace } from "./domain/Match.ts"
-import { Kind } from "./domain/Piece.ts"
+import { Kind, lineUp } from "./domain/Piece.ts"
 import { Game } from "./game/Game.ts"
 import { Opponent } from "./game/GameDef.ts"
 import { Figure } from "./game/views/Token.ts"
 
-const AppMessage = UiSchema.TaggedEnum({
+const Mode = Schema.Literals(["Quick", "Career"])
+type Mode = typeof Mode.Type
+
+const Draft = Schema.Struct({
+  options: Schema.Array(Upgrade),
+  chosen: Schema.NullOr(Upgrade),
+  applied: Schema.NullOr(Schema.String)
+})
+type Draft = typeof Draft.Type
+
+const Outcome = Schema.Struct({
+  won: Schema.Boolean,
+  cleared: Schema.Number
+})
+type Outcome = typeof Outcome.Type
+
+export const AppMessage = UiSchema.TaggedEnum({
+  PickedMode: { mode: Mode },
   PickedOpponent: { opponent: Opponent },
   PickedPace: { pace: Pace },
   ClickedKickOff: {},
-  CompletedDrawSeed: { seed: Schema.Number },
+  ClickedStartCareer: {},
+  ClickedContinueCareer: {},
+  CompletedDrawSeed: { seed: Schema.Number, forCareer: Schema.Boolean },
+  ClickedUpgrade: { upgrade: Upgrade },
+  ClickedReroll: {},
+  ClickedCancelUpgrade: {},
+  ClickedPiece: { id: Schema.String },
+  ClickedNextMatch: {},
+  ClickedAbandonCareer: {},
+  ClickedBackToSetup: {},
+  CareerFinished: { won: Schema.Boolean },
   LeftGame: {}
 })
 
 /** Every match gets its own dice. */
-const DrawSeed = Command.make("DrawSeed", { args: {} }, () =>
-  Random.nextIntBetween(1, 2147483647).pipe(
-    Effect.map((seed) => AppMessage.CompletedDrawSeed({ seed }))
-  ))
+export const DrawSeed = Command.make(
+  "DrawSeed",
+  { args: { forCareer: Schema.Boolean } },
+  ({ forCareer }) =>
+    Random.nextIntBetween(1, 2147483647).pipe(
+      Effect.map((seed) =>
+        AppMessage.CompletedDrawSeed({ seed, forCareer })
+      )
+    )
+)
+
+const STORAGE_KEY = "chessball.career"
+
+const saveCareer = (career: Career): void => {
+  try {
+    if (typeof localStorage !== "undefined") {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(career))
+    }
+  } catch {
+    return
+  }
+}
+
+const clearCareer = (): void => {
+  try {
+    if (typeof localStorage !== "undefined") {
+      localStorage.removeItem(STORAGE_KEY)
+    }
+  } catch {
+    return
+  }
+}
+
+const loadCareer = (): Career | null => {
+  try {
+    if (typeof localStorage === "undefined") return null
+    const raw = localStorage.getItem(STORAGE_KEY)
+    return raw === null
+      ? null
+      : Schema.decodeUnknownSync(Career)(JSON.parse(raw))
+  } catch {
+    return null
+  }
+}
 
 const opponents: Record<Opponent, readonly [title: string, text: string]> = {
   Amateur: ["Amateur", "Sees the obvious, misjudges the rest."],
@@ -40,19 +122,30 @@ const turnsEach = (pace: Pace): number =>
 const AppDef = Html.component({
   name: "App",
   model: Schema.Struct({
+    mode: Mode,
     opponent: Opponent,
     pace: Pace,
     /** The dice of the match being played. `null` shows the set-up. */
-    seed: Schema.NullOr(Schema.Number)
+    seed: Schema.NullOr(Schema.Number),
+    career: Schema.NullOr(Career),
+    draft: Schema.NullOr(Draft),
+    over: Schema.NullOr(Outcome)
   }),
   message: AppMessage
 })
 
 const setUp = AppDef.fragment((
   h,
-  model: { readonly opponent: Opponent; readonly pace: Pace }
-) =>
-  h.main.class("setup").children(
+  model: {
+    readonly mode: Mode
+    readonly opponent: Opponent
+    readonly pace: Pace
+    readonly career: Career | null
+  }
+) => {
+  const saved = model.career
+  const quick = model.mode === "Quick"
+  return h.main.class("setup").children(
     h.div.class("setup-board").attr("aria-hidden", "true").children(
       Kind.literals.map((kind, index) =>
         h.div.class(
@@ -67,19 +160,47 @@ const setUp = AppDef.fragment((
         "Football on a chessboard. Eight pieces a side run, pass and shoot along their own lines, and you command them one turn at a time."
       ),
       h.fieldset.children(
-        h.legend("Who plays Ebony?"),
-        h.div.class("choices").children(
-          Opponent.literals.map((opponent) =>
-            h.label.class("choice").children(
-              h.input.attrs({ type: "radio", name: "opponent", value: opponent })
-                .checked(model.opponent === opponent)
-                .on("change", AppMessage.PickedOpponent({ opponent })),
-              h.span.class("choice-title").children(opponents[opponent][0]),
-              h.span.class("choice-text").children(opponents[opponent][1])
+        h.legend("Mode"),
+        h.div.class("choices choices-mode").children(
+          [["Quick", "Quick match", "One match, standard squads."] as const,
+            ["Career", "Career", "A gauntlet of five matches with upgrades."] as const]
+            .map(([value, title, text]) =>
+              h.label.class("choice").children(
+                h.input.attrs({ type: "radio", name: "mode", value })
+                  .checked(model.mode === value)
+                  .on("change", AppMessage.PickedMode({ mode: value })),
+                h.span.class("choice-title").children(title),
+                h.span.class("choice-text").children(text)
+              )
+            )
+        )
+      ),
+      quick
+        ? h.fieldset.children(
+          h.legend("Who plays Ebony?"),
+          h.div.class("choices").children(
+            Opponent.literals.map((opponent) =>
+              h.label.class("choice").children(
+                h.input.attrs({
+                  type: "radio",
+                  name: "opponent",
+                  value: opponent
+                })
+                  .checked(model.opponent === opponent)
+                  .on("change", AppMessage.PickedOpponent({ opponent })),
+                h.span.class("choice-title").children(
+                  opponents[opponent][0]
+                ),
+                h.span.class("choice-text").children(
+                  opponents[opponent][1]
+                )
+              )
             )
           )
         )
-      ),
+        : h.p.class("setup-career-blurb").children(
+          "Five matches against rising opposition. Win a match to draft an upgrade for one of your pieces or your squad. A loss or draw ends the run."
+        ),
       h.fieldset.children(
         h.legend("Time control"),
         h.div.class("choices choices-pace").children(
@@ -96,35 +217,396 @@ const setUp = AppDef.fragment((
           )
         )
       ),
-      h.button.attr("type", "button").class("button button-primary button-large")
-        .on("click", AppMessage.ClickedKickOff()).children("Kick off")
+      quick
+        ? h.button.attr("type", "button").class(
+          "button button-primary button-large"
+        ).on("click", AppMessage.ClickedKickOff()).children("Kick off")
+        : saved !== null
+        ? h.div.class("career-save").children(
+          h.p.class("career-save-text").children(
+            `Saved run · Round ${
+              Math.min(saved.round + 1, CAREER_ROUNDS)
+            } of ${CAREER_ROUNDS} · ${saved.squad.length} pieces${
+              saved.pending ? " · upgrade waiting" : ""
+            }`
+          ),
+          h.div.class("setup-actions").children(
+            h.button.attr("type", "button").class(
+              "button button-primary button-large"
+            ).on("click", AppMessage.ClickedContinueCareer()).children(
+              saved.pending ? "Choose upgrade" : "Continue career"
+            ),
+            h.button.attr("type", "button").class("button button-quiet")
+              .on("click", AppMessage.ClickedStartCareer()).children(
+                "New career"
+              ),
+            h.button.attr("type", "button").class("button button-quiet")
+              .on("click", AppMessage.ClickedAbandonCareer()).children(
+                "Abandon"
+              )
+          )
+        )
+        : h.button.attr("type", "button").class(
+          "button button-primary button-large"
+        ).on("click", AppMessage.ClickedStartCareer()).children(
+          "Start career"
+        )
+    )
+  )
+})
+
+const draftScreen = AppDef.fragment((
+  h,
+  career: Career,
+  draft: Draft
+) => {
+  const chosen = draft.chosen
+  const cleared = career.round
+  return h.main.class("career-screen").children(
+    h.div.class("career-head").children(
+      h.div.children(
+        h.p.class("career-kicker").children(
+          `Career · ${cleared} of ${CAREER_ROUNDS} matches won`
+        ),
+        h.h1(
+          draft.applied !== null
+            ? "Upgrade applied"
+            : chosen !== null
+            ? "Choose a piece"
+            : "Choose an upgrade"
+        )
+      ),
+      h.button.attr("type", "button").class("button button-quiet")
+        .on("click", AppMessage.ClickedAbandonCareer()).children(
+          "Abandon run"
+        )
+    ),
+    draft.applied !== null
+      ? h.section.class("career-applied").children(
+        h.p.class("career-applied-text").children(draft.applied),
+        h.button.attr("type", "button").class(
+          "button button-primary button-large"
+        ).on("click", AppMessage.ClickedNextMatch()).children(
+          `Kick off round ${Math.min(career.round + 1, CAREER_ROUNDS)}`
+        )
+      )
+      : chosen !== null
+      ? h.section.class("draft-target").children(
+        h.div.class("upgrade-card upgrade-chosen").children(
+          h.h2(upgradeTitle(chosen)),
+          h.p(upgradeText(chosen))
+        ),
+        h.div.class("piece-picker").children(
+          eligibleTargets(career.squad, chosen).map((piece) =>
+            h.button.key(piece.id).attr("type", "button")
+              .class("pick-piece")
+              .on("click", AppMessage.ClickedPiece({ id: piece.id }))
+              .children(
+                h.span.class(
+                  "pick-figure",
+                  `piece-${piece.side.toLowerCase()}`
+                ).children(Figure(h, piece.kind, piece.side)),
+                h.span.class("pick-name").children(piece.name),
+                h.span.class("pick-kind").children(
+                  piece.kinds.join(" + ")
+                ),
+                piece.abilities.length > 0 &&
+                  h.span.class("pick-traits").children(
+                    piece.abilities.map((ability) => abilityNames[ability])
+                      .join(", ")
+                  )
+              )
+          )
+        ),
+        h.button.attr("type", "button").class("button button-quiet")
+          .on("click", AppMessage.ClickedCancelUpgrade()).children(
+            "Back to upgrades"
+          )
+      )
+      : h.section.class("draft-offer").children(
+        h.div.class("draft-offer-head").children(
+          h.p.class("career-lead").children(
+            "Pick one upgrade for the next match."
+          ),
+          career.rerolls > 0 &&
+            h.button.attr("type", "button").class("button button-quiet")
+              .on("click", AppMessage.ClickedReroll()).children(
+                "Reroll draft"
+              )
+        ),
+        h.div.class("upgrade-options").children(
+          draft.options.map((upgrade, index) =>
+            h.button.key(`${upgrade._tag}-${index}`).attr(
+              "type",
+              "button"
+            ).class("upgrade-card upgrade-option")
+              .on("click", AppMessage.ClickedUpgrade({ upgrade }))
+              .children(
+                h.span.class("upgrade-number").children(String(index + 1)),
+                h.span.class("upgrade-title").children(
+                  upgradeTitle(upgrade)
+                ),
+                h.span.class("upgrade-text").children(
+                  upgradeText(upgrade)
+                )
+              )
+          )
+        )
+      )
+  )
+})
+
+const overScreen = AppDef.fragment((
+  h,
+  over: Outcome
+) =>
+  h.main.class("career-screen").children(
+    h.section.class("career-over").children(
+      h.p.class("career-kicker").children("Career"),
+      h.h1(over.won ? "Gauntlet cleared" : "Run over"),
+      h.p.class("career-lead").children(
+        over.won
+          ? `You won all ${CAREER_ROUNDS} matches and built a squad worth remembering.`
+          : `You won ${over.cleared} of ${CAREER_ROUNDS} matches before the run ended.`
+      ),
+      h.button.attr("type", "button").class(
+        "button button-primary button-large"
+      ).on("click", AppMessage.ClickedBackToSetup()).children(
+        "Back to set-up"
+      )
     )
   )
 )
 
+const applyDraft = (
+  career: Career,
+  draft: Draft,
+  upgrade: Upgrade,
+  chosenId: string | null
+): {
+  readonly career: Career
+  readonly draft: Draft
+} => {
+  const applied = applyUpgrade(career, upgrade, chosenId)
+  const next = {
+    ...career,
+    squad: applied.squad,
+    orders: applied.orders,
+    substitution: applied.substitution,
+    pending: false
+  }
+  saveCareer(next)
+  return {
+    career: next,
+    draft: { ...draft, chosen: null, applied: applied.summary }
+  }
+}
+
 export const App = AppDef.make({
-  init: () => ({ opponent: "Amateur", pace: "Rapid", seed: null }),
+  init: () => {
+    const saved = loadCareer()
+    return {
+      mode: saved === null ? "Quick" as const : "Career" as const,
+      opponent: "Amateur" as const,
+      pace: saved?.pace ?? "Rapid" as const,
+      seed: null,
+      career: saved,
+      draft: null,
+      over: null
+    }
+  },
 
   update: {
+    PickedMode: ($, { mode }) => $.evolve({ mode }),
     PickedOpponent: ($, { opponent }) => $.evolve({ opponent }),
     PickedPace: ($, { pace }) => $.evolve({ pace }),
-    ClickedKickOff: ($) => $.run(DrawSeed.make({})),
-    CompletedDrawSeed: ($, { seed }) => $.evolve({ seed }),
-    LeftGame: ($) => $.evolve({ seed: null })
+    ClickedKickOff: ($) =>
+      $.run(DrawSeed.make({ forCareer: false })),
+    ClickedStartCareer: ($) =>
+      $.run(DrawSeed.make({ forCareer: true })),
+    ClickedContinueCareer: ($) => {
+      const { career } = $.model
+      if (career === null) return $.model
+      if (career.pending) {
+        const completedRound = Math.max(0, career.round - 1)
+        return $.evolve({
+          draft: {
+            options: upgradeOptions(career, completedRound),
+            chosen: null,
+            applied: null
+          },
+          over: null,
+          seed: null
+        })
+      }
+      return $.evolve({
+        seed: matchSeed(career),
+        draft: null,
+        over: null
+      })
+    },
+    CompletedDrawSeed: ($, { seed, forCareer }) => {
+      if (!forCareer) return $.evolve({ seed })
+      const career = newCareer({
+        seed,
+        pace: $.model.pace,
+        squad: lineUp("Ivory")
+      })
+      saveCareer(career)
+      return $.evolve({
+        career,
+        draft: null,
+        over: null,
+        seed: matchSeed(career)
+      })
+    },
+    ClickedUpgrade: ($, { upgrade }) => {
+      const { career, draft } = $.model
+      if (career === null || draft === null) return $.model
+      if (upgradeNeedsTarget(upgrade)) {
+        return $.evolve({
+          draft: { ...draft, chosen: upgrade, applied: null }
+        })
+      }
+      const next = applyDraft(career, draft, upgrade, null)
+      return $.evolve(next)
+    },
+    ClickedReroll: ($) => {
+      const { career, draft } = $.model
+      if (
+        career === null || draft === null || career.rerolls <= 0 ||
+        draft.chosen !== null || draft.applied !== null
+      ) return $.model
+      const next = { ...career, rerolls: career.rerolls - 1 }
+      saveCareer(next)
+      return $.evolve({
+        career: next,
+        draft: {
+          options: upgradeOptions(
+            next,
+            Math.max(0, next.round - 1)
+          ),
+          chosen: null,
+          applied: null
+        }
+      })
+    },
+    ClickedCancelUpgrade: ($) => {
+      const { draft } = $.model
+      return draft === null
+        ? $.model
+        : $.evolve({ draft: { ...draft, chosen: null } })
+    },
+    ClickedPiece: ($, { id }) => {
+      const { career, draft } = $.model
+      if (career === null || draft === null || draft.chosen === null) {
+        return $.model
+      }
+      const next = applyDraft(career, draft, draft.chosen, id)
+      return $.evolve(next)
+    },
+    ClickedNextMatch: ($) => {
+      const { career, draft } = $.model
+      if (career === null || draft === null || draft.applied === null) {
+        return $.model
+      }
+      return $.evolve({ seed: matchSeed(career), draft: null })
+    },
+    ClickedAbandonCareer: ($) => {
+      clearCareer()
+      return $.evolve({
+        career: null,
+        seed: null,
+        draft: null,
+        over: null
+      })
+    },
+    ClickedBackToSetup: ($) =>
+      $.evolve({ seed: null, draft: null, over: null }),
+    CareerFinished: ($, { won }) => {
+      const { career } = $.model
+      if (career === null) return $.model
+      if (!won) {
+        clearCareer()
+        return $.evolve({
+          career: null,
+          seed: null,
+          draft: null,
+          over: { won: false, cleared: career.round }
+        })
+      }
+      if (career.round + 1 >= CAREER_ROUNDS) {
+        clearCareer()
+        return $.evolve({
+          career: null,
+          seed: null,
+          draft: null,
+          over: { won: true, cleared: CAREER_ROUNDS }
+        })
+      }
+      const completedRound = career.round
+      const next = {
+        ...career,
+        round: career.round + 1,
+        pending: true
+      }
+      saveCareer(next)
+      return $.evolve({
+        career: next,
+        seed: null,
+        over: null,
+        draft: {
+          options: upgradeOptions(next, completedRound),
+          chosen: null,
+          applied: null
+        }
+      })
+    },
+    LeftGame: ($) =>
+      $.evolve({ seed: null, draft: null, over: null })
   },
 
   head: () => [Head.title("Chess Ball")],
 
   view: (h, model) =>
     h.div.class("app").children(
-      model.seed === null ? setUp(h, model) : Game(h, {
-        key: String(model.seed),
-        props: {
-          opponent: model.opponent,
-          pace: model.pace,
-          seed: model.seed
-        },
-        onEmit: { Left: () => AppMessage.LeftGame() }
-      })
+      model.seed !== null
+        ? model.mode === "Career" && model.career !== null
+          ? Game(h, {
+            key: String(model.seed),
+            props: {
+              opponent: careerLevel(model.career),
+              pace: model.career.pace,
+              seed: model.seed,
+              career: {
+                round: model.career.round,
+                rounds: CAREER_ROUNDS,
+                squad: model.career.squad,
+                orders: model.career.orders,
+                substitution: model.career.substitution
+              }
+            },
+            onEmit: {
+              Left: () => AppMessage.LeftGame(),
+              CareerFinished: ({ won }) => AppMessage.CareerFinished({ won })
+            }
+          })
+          : Game(h, {
+            key: String(model.seed),
+            props: {
+              opponent: model.opponent,
+              pace: model.pace,
+              seed: model.seed
+            },
+            onEmit: {
+              Left: () => AppMessage.LeftGame(),
+              CareerFinished: () => AppMessage.LeftGame()
+            }
+          })
+        : model.draft !== null && model.career !== null
+        ? draftScreen(h, model.career, model.draft)
+        : model.over !== null
+        ? overScreen(h, model.over)
+        : setUp(h, model)
     )
 })

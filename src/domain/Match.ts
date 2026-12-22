@@ -40,6 +40,13 @@ export const Match = Schema.Struct({
   turn: Schema.Number,
   /** Runs, kicks and tackles left this turn. */
   orders: Schema.Number,
+  /** Orders each side gets at the start of every turn. */
+  orderLimits: Schema.Struct({ Ivory: Schema.Number, Ebony: Schema.Number }),
+  /** Substitutions each side has left this match. */
+  substitutionsLeft: Schema.Struct({
+    Ivory: Schema.Number,
+    Ebony: Schema.Number
+  }),
   /** One tackle a turn: the referee is watching. */
   tackled: Schema.Boolean,
   minute: Schema.Number,
@@ -59,39 +66,57 @@ export const kickOff = (match: Match, side: Side): Match => {
   const taker = kickerOf(side)
   return {
     ...match,
-    pieces: (["Ivory", "Ebony"] as const).flatMap((team) =>
-      lineUp(team).map((piece) => ({
+    pieces: (["Ivory", "Ebony"] as const).flatMap((team) => {
+      const current = match.pieces.filter((piece) => piece.side === team)
+      const squad = current.length > 0 ? current : lineUp(team)
+      return squad.map((piece) => ({
         ...piece,
-        // A promotion lasts the whole match.
-        ...promotedLook(match, piece.id),
-        tile: piece.id === taker ? { x: CENTRE_X, y: CENTRE_Y } : piece.tile
+        ran: false,
+        ranAgain: false,
+        played: false,
+        playedAgain: false,
+        tackledExtra: false,
+        captainUsed: false,
+        downUntil: 0,
+        tile: piece.id === taker ? { x: CENTRE_X, y: CENTRE_Y } : piece.anchor
       }))
-    ),
+    }),
     ball: Ball.Held({ by: taker }),
     side,
-    orders: ORDERS_PER_TURN,
+    orders: match.orderLimits[side],
     tackled: false,
     status: Status.Playing()
   }
-}
-
-const promotedLook = (match: Match, id: string): Partial<Piece> => {
-  const piece = match.pieces.find((piece) => piece.id === id)
-  return piece === undefined ? {} : { kind: piece.kind, stats: piece.stats }
 }
 
 export const newMatch = (options: {
   readonly seed: number
   readonly pace: Pace
   readonly firstKickOff?: Side
+  readonly ivory?: ReadonlyArray<Piece>
+  readonly ivoryOrders?: number
+  readonly ivorySubstitutions?: number
 }): Match => {
   const firstKickOff = options.firstKickOff ?? "Ivory"
+  const orderLimits = {
+    Ivory: options.ivoryOrders ?? ORDERS_PER_TURN,
+    Ebony: ORDERS_PER_TURN
+  }
+  const substitutionsLeft = {
+    Ivory: options.ivorySubstitutions ?? 0,
+    Ebony: 0
+  }
   return kickOff({
-    pieces: [],
+    pieces: [
+      ...(options.ivory ?? lineUp("Ivory")).map((piece) => ({ ...piece })),
+      ...lineUp("Ebony")
+    ],
     ball: Ball.Held({ by: kickerOf(firstKickOff) }),
     side: firstKickOff,
     turn: 0,
-    orders: ORDERS_PER_TURN,
+    orders: orderLimits[firstKickOff],
+    orderLimits,
+    substitutionsLeft,
     tackled: false,
     minute: 0,
     half: 1,

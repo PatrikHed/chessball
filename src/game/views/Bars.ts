@@ -1,12 +1,20 @@
 import { GameDef, GameMessage, type GameModel } from "../GameDef.ts"
-import { ORDERS_PER_TURN } from "../../domain/Match.ts"
-import { canPlay, canRun, holdsBall, isCheck } from "../../domain/Rules.ts"
+import { hasAbility } from "../../domain/Piece.ts"
+import {
+  canClear,
+  canPlay,
+  canRally,
+  canRun,
+  holdsBall,
+  isCheck
+} from "../../domain/Rules.ts"
 import { isRivalTurn, readyPieces, selectedPiece, targetAt } from "../state.ts"
 import { effectiveAim } from "../targets.ts"
 import { titles } from "./Panel.ts"
 
 export const scoreboard = GameDef.fragment((h, model: GameModel) => {
   const { half, minute, score, side } = model.match
+  const career = h.props.career
   const team = (name: "Ivory" | "Ebony") =>
     h.div.class("team", `team-${name.toLowerCase()}`, side === name && "is-up")
       .children(
@@ -20,7 +28,11 @@ export const scoreboard = GameDef.fragment((h, model: GameModel) => {
       team("Ivory"),
       h.div.class("clock").children(
         h.span.class("clock-minute").children(`${minute}′`),
-        h.span(half === 1 ? "1st half" : "2nd half")
+        h.span(half === 1 ? "1st half" : "2nd half"),
+        career !== undefined &&
+          h.span.class("clock-round").children(
+            `Round ${career.round + 1}/${career.rounds}`
+          )
       ),
       team("Ebony")
     ),
@@ -34,11 +46,20 @@ const prompt = (model: GameModel, rival: boolean): string => {
   const piece = selectedPiece(model)
   if (match.status._tag !== "Playing") return ""
   if (rival) return "Ebony are thinking"
+  if (model.substituting) {
+    return model.substituteFirst === null
+      ? "Substitute: choose the first piece"
+      : "Substitute: choose the second piece"
+  }
   if (match.orders === 0) return "No orders left"
   if (readyPieces(model).length === 0) return "Nobody left to move"
   if (isCheck(match) && piece === undefined) return "Check! Their carrier has a line to goal"
   if (piece === undefined) return `${match.side} to play`
-  if (holdsBall(match, piece)) return `${piece.name} is on the ball`
+  if (holdsBall(match, piece)) {
+    return canClear(match, piece) && hasAbility(piece, "LongPasser")
+      ? "Choose a square near the halfway line for the long pass"
+      : `${piece.name} is on the ball`
+  }
   return canPlay(match, piece) || canRun(match, piece)
     ? `${piece.name} is ready`
     : piece.name
@@ -55,6 +76,15 @@ export const controls = GameDef.fragment((h, model: GameModel) => {
   const target = rival ? undefined : targetAt(model, model.cursor)
   const done = playing && !rival &&
     (match.orders === 0 || readyPieces(model).length === 0)
+  const totalOrders = match.orderLimits[match.side]
+  const captain = match.pieces.find((other) =>
+    other.side === match.side && hasAbility(other, "Captain")
+  )
+  const canSubstitute = match.substitutionsLeft[match.side] > 0
+  const clearPiece = piece !== undefined && canClear(match, piece) &&
+      !hasAbility(piece, "LongPasser")
+    ? piece
+    : undefined
 
   const aimButton = (value: "Run" | "Pass", label: string) =>
     h.button.attrs({ type: "button", "aria-pressed": aim === value ? "true" : "false" })
@@ -64,9 +94,9 @@ export const controls = GameDef.fragment((h, model: GameModel) => {
   return h.div.class("controls").children(
     h.div.class("orders").attrs({
       role: "img",
-      "aria-label": `${match.orders} of ${ORDERS_PER_TURN} orders left`
+      "aria-label": `${match.orders} of ${totalOrders} orders left`
     }).children(
-      Array.from({ length: ORDERS_PER_TURN }, (_, index) =>
+      Array.from({ length: totalOrders }, (_, index) =>
         h.span.class(
           "order",
           index < match.orders && `order-${match.side.toLowerCase()}`
@@ -90,6 +120,34 @@ export const controls = GameDef.fragment((h, model: GameModel) => {
       title: "Show where they can tackle next turn (D)"
     }).class("button button-quiet").on("click", GameMessage.ToggledDanger())
       .children("Danger"),
+    clearPiece !== undefined
+      ? h.button.attrs({
+        type: "button",
+        title: "Clear the ball towards the halfway line"
+      }).class("button button-quiet")
+        .on("click", GameMessage.RequestedClear({ id: clearPiece.id }))
+        .children("Clear")
+      : null,
+    canSubstitute || model.substituting
+      ? h.button.attrs({
+        type: "button",
+        "aria-pressed": model.substituting ? "true" : "false",
+        title: "Swap two of your pieces once a match"
+      }).class("button button-quiet")
+        .disabled(rival || !playing || (!canSubstitute && !model.substituting))
+        .on("click", GameMessage.RequestedSubstitute()).children(
+          model.substituting ? "Cancel swap" : "Substitute"
+        )
+      : null,
+    captain !== undefined
+      ? h.button.attrs({
+        type: "button",
+        title: "Pieces within two squares can run again this turn"
+      }).class("button button-quiet")
+        .disabled(rival || !playing || !canRally(match, captain))
+        .on("click", GameMessage.RequestedRally({ id: captain.id }))
+        .children("Rally")
+      : null,
     h.button.attrs({ type: "button", title: "Take back (U)" })
       .class("button button-quiet")
       .disabled(rival || model.past.length === 0)

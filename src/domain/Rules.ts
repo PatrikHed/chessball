@@ -1,6 +1,7 @@
 import { UiSchema } from "@effect/ui"
 import { Schema } from "effect"
 import {
+  CENTRE_X,
   distance,
   forward,
   GOAL_ROWS,
@@ -20,16 +21,20 @@ import {
   kickOff,
   type Match,
   minutesPerTurn,
-  ORDERS_PER_TURN,
   secondHalf,
   Status
 } from "./Match.ts"
 import {
-  passPatternsOf,
+  guardOffsetsFor,
+  hasAbility,
+  kickPatternsFor,
+  movePatternsFor,
   type Offset,
   type Pattern,
+  passPatternsFor,
   type Piece,
-  profiles
+  profiles,
+  type Stats
 } from "./Piece.ts"
 
 // ---------------------------------------------------------------------------
@@ -65,12 +70,36 @@ const canTakeOrder = (match: Match, piece: Piece): boolean =>
   match.status._tag === "Playing" && match.orders > 0 &&
   piece.side === match.side && !isDown(match, piece)
 
+const actionsPerTurn = (piece: Piece): number =>
+  hasAbility(piece, "ExtraAction") ? 2 : 1
+
+export const runsUsed = (piece: Piece): number =>
+  (piece.ran ? 1 : 0) + (piece.ranAgain ? 1 : 0)
+
+export const playsUsed = (piece: Piece): number =>
+  (piece.played ? 1 : 0) + (piece.playedAgain ? 1 : 0)
+
 export const canRun = (match: Match, piece: Piece): boolean =>
-  canTakeOrder(match, piece) && !piece.ran
+  canTakeOrder(match, piece) && runsUsed(piece) < actionsPerTurn(piece)
 
 /** Can still kick or tackle, if there is anything to kick or tackle. */
 export const canPlay = (match: Match, piece: Piece): boolean =>
-  canTakeOrder(match, piece) && !piece.played
+  canTakeOrder(match, piece) && playsUsed(piece) < actionsPerTurn(piece)
+
+export const canTackle = (match: Match, piece: Piece): boolean =>
+  !match.tackled ||
+  (hasAbility(piece, "Tireless") && !piece.tackledExtra)
+
+export const canDodge = (piece: Piece): boolean =>
+  (hasAbility(piece, "Dribbler") || hasAbility(piece, "Garrincha")) &&
+  !piece.dodgeUsed
+
+export const canRally = (match: Match, piece: Piece): boolean =>
+  canTakeOrder(match, piece) && hasAbility(piece, "Captain") &&
+  !piece.captainUsed
+
+export const canClear = (match: Match, piece: Piece): boolean =>
+  canPlay(match, piece) && holdsBall(match, piece) && piece.kind === "King"
 
 const mirrored = (side: Side, [dx, dy]: Offset): Offset => [
   dx * forward(side),
@@ -80,7 +109,7 @@ const mirrored = (side: Side, [dx, dy]: Offset): Offset => [
 /** The squares a piece captures on: where it tackles, and the lanes it cuts. */
 export const guardedBy = (piece: Piece): ReadonlyArray<Tile> => {
   const out: Array<Tile> = []
-  for (const offset of profiles[piece.kind].guard) {
+  for (const offset of guardOffsetsFor(piece)) {
     const [dx, dy] = mirrored(piece.side, offset)
     const x = piece.tile.x + dx
     const y = piece.tile.y + dy
@@ -92,7 +121,7 @@ export const guardedBy = (piece: Piece): ReadonlyArray<Tile> => {
 export const guards = (piece: Piece, tile: Tile): boolean => {
   const dx = (tile.x - piece.tile.x) * forward(piece.side)
   const dy = tile.y - piece.tile.y
-  return profiles[piece.kind].guard.some(([x, y]) => x === dx && y === dy)
+  return guardOffsetsFor(piece).some(([x, y]) => x === dx && y === dy)
 }
 
 interface Reach {
@@ -150,11 +179,57 @@ const uniqueByTile = <A extends { readonly tile: Tile }>(
   })
 }
 
-const moveReach = (match: Match, grid: Grid, piece: Piece) =>
+const bonusStarts = (
+  grid: Grid,
+  piece: Piece
+): ReadonlyArray<Tile> => {
+  const out: Array<Tile> = []
+  const { x, y } = piece.tile
+  const empty = (tile: Tile) =>
+    onBoard(tile.x, tile.y) && grid[indexOf(tile)] === undefined
+  if (hasAbility(piece, "SideStep")) {
+    for (const dy of [-1, 1]) {
+      const tile = { x, y: y + dy }
+      if (empty(tile)) out.push(tile)
+    }
+  }
+  if (hasAbility(piece, "BackStep")) {
+    const tile = { x: x - forward(piece.side), y }
+    if (empty(tile)) out.push(tile)
+  }
+  if (hasAbility(piece, "CheckersJump")) {
+    for (const [dx, dy] of [[1, 1], [1, -1], [-1, 1], [-1, -1]] as const) {
+      const over = { x: x + dx, y: y + dy }
+      const land = { x: x + 2 * dx, y: y + 2 * dy }
+      const jumped = onBoard(over.x, over.y) ? grid[indexOf(over)] : undefined
+      if (
+        jumped !== undefined && jumped.side !== piece.side && empty(land)
+      ) out.push(land)
+    }
+  }
+  return out
+}
+
+const moveReach = (match: Match, grid: Grid, piece: Piece) => {
   // Running with the ball costs a step.
-  profiles[piece.kind].move.flatMap((pattern) =>
-    reach(grid, piece, pattern, holdsBall(match, piece) ? 1 : 0)
+  const shorter = holdsBall(match, piece) ? 1 : 0
+  const patterns = movePatternsFor(piece)
+  const out: Array<Reach> = patterns.flatMap((pattern) =>
+    reach(grid, piece, pattern, shorter)
   )
+  const landingGrid = grid.slice()
+  landingGrid[indexOf(piece.tile)] = undefined
+  for (const start of bonusStarts(grid, piece)) {
+    out.push({ tile: start, path: [] })
+    const stepped = { ...piece, tile: start }
+    for (const pattern of patterns) {
+      for (const run of reach(landingGrid, stepped, pattern, shorter)) {
+        out.push({ tile: run.tile, path: [start, ...run.path] })
+      }
+    }
+  }
+  return out
+}
 
 /** Empty squares a piece can run to. */
 export const movesFor = (
@@ -185,7 +260,7 @@ export const kicksFor = (
   piece: Piece
 ): ReadonlyArray<Kick> =>
   uniqueByTile(
-    passPatternsOf(piece.kind).flatMap((pattern) =>
+    passPatternsFor(piece).flatMap((pattern) =>
       reach(grid, piece, pattern, 0)
     )
   ).flatMap(({ path, tile }) => {
@@ -196,6 +271,59 @@ export const kicksFor = (
       ? []
       : [{ tile, path, receiver }]
   })
+
+export const CLEAR_HALF_WIDTH = 2
+
+const CLEAR_BAND: ReadonlyArray<Tile> = tiles.filter((tile) =>
+  Math.abs(tile.x - CENTRE_X) <= CLEAR_HALF_WIDTH
+)
+
+const linePath = (from: Tile, to: Tile): ReadonlyArray<Tile> => {
+  const dx = to.x - from.x
+  const dy = to.y - from.y
+  const steps = Math.max(Math.abs(dx), Math.abs(dy))
+  const out: Array<Tile> = []
+  for (let step = 1; step < steps; step++) {
+    const tile = {
+      x: Math.round(from.x + (dx * step) / steps),
+      y: Math.round(from.y + (dy * step) / steps)
+    }
+    if (!out.some((seen) => sameTile(seen, tile))) out.push(tile)
+  }
+  return out
+}
+
+export const clearTilesFor = (match: Match): ReadonlyArray<Tile> => {
+  const grid = gridOf(match)
+  return CLEAR_BAND.filter((tile) => grid[indexOf(tile)] === undefined)
+}
+
+export const longPassFor = (
+  match: Match,
+  piece: Piece,
+  tile: Tile
+): Kick | undefined => {
+  if (
+    !onBoard(tile.x, tile.y) ||
+    Math.abs(tile.x - CENTRE_X) > CLEAR_HALF_WIDTH ||
+    sameTile(tile, piece.tile)
+  ) return undefined
+  const receiver = gridOf(match)[indexOf(tile)]
+  if (
+    receiver !== undefined &&
+    (receiver.side !== piece.side || receiver.id === piece.id ||
+      isDown(match, receiver) || receiver.kind === "King")
+  ) return undefined
+  return { tile, path: linePath(piece.tile, tile), receiver }
+}
+
+export const longPassTargetsFor = (
+  match: Match,
+  piece: Piece
+): ReadonlyArray<Tile> =>
+  CLEAR_BAND.flatMap((tile) =>
+    longPassFor(match, piece, tile) === undefined ? [] : [tile]
+  )
 
 export interface ShotLine {
   /** The goal-mouth square aimed at, one column off the board. */
@@ -215,43 +343,59 @@ export const shotLinesFor = (
 ): ReadonlyArray<ShotLine> => {
   const column = goalColumn(piece.side)
   const { x: fromX, y: fromY } = piece.tile
-  const pattern = profiles[piece.kind].kick
-  if (pattern._tag === "Leap") {
-    return pattern.offsets.flatMap((offset) => {
-      const [dx, dy] = mirrored(piece.side, offset)
-      const target = { x: fromX + dx, y: fromY + dy }
-      return target.x === column && GOAL_ROWS.includes(target.y)
-        ? [{ target, path: [], blockers: [], length: Math.max(Math.abs(dx), Math.abs(dy)) }]
-        : []
-    })
-  }
-  const length = Math.abs(column - fromX)
-  if (length > pattern.range) return []
-  const dx = forward(piece.side)
   const lines: Array<ShotLine> = []
-  for (const direction of pattern.directions) {
-    if (direction[0] !== 1) continue
-    const dy = direction[1]
-    const target = { x: column, y: fromY + dy * length }
-    if (!GOAL_ROWS.includes(target.y)) continue
-    const path: Array<Tile> = []
-    const blockers: Array<Piece> = []
-    let open = true
-    for (let step = 1; step < length; step++) {
-      const tile = { x: fromX + dx * step, y: fromY + dy * step }
-      if (!onBoard(tile.x, tile.y)) {
-        open = false
-        break
+  const seen = new Set<string>()
+  const add = (line: ShotLine) => {
+    const key = `${line.target.x},${line.target.y}:${
+      line.path.map(({ x, y }) => `${x},${y}`).join(";")
+    }`
+    if (seen.has(key)) return
+    seen.add(key)
+    lines.push(line)
+  }
+  for (const pattern of kickPatternsFor(piece)) {
+    if (pattern._tag === "Leap") {
+      for (const offset of pattern.offsets) {
+        const [dx, dy] = mirrored(piece.side, offset)
+        const target = { x: fromX + dx, y: fromY + dy }
+        if (target.x === column && GOAL_ROWS.includes(target.y)) {
+          add({
+            target,
+            path: [],
+            blockers: [],
+            length: Math.max(Math.abs(dx), Math.abs(dy))
+          })
+        }
       }
-      const other = grid[indexOf(tile)]
-      if (other !== undefined && other.side === piece.side) {
-        open = false
-        break
-      }
-      if (other !== undefined && other.kind !== "King") blockers.push(other)
-      path.push(tile)
+      continue
     }
-    if (open) lines.push({ target, path, blockers, length })
+    const length = Math.abs(column - fromX)
+    if (length > pattern.range) continue
+    const dx = forward(piece.side)
+    for (const direction of pattern.directions) {
+      if (direction[0] !== 1) continue
+      const dy = direction[1]
+      const target = { x: column, y: fromY + dy * length }
+      if (!GOAL_ROWS.includes(target.y)) continue
+      const path: Array<Tile> = []
+      const blockers: Array<Piece> = []
+      let open = true
+      for (let step = 1; step < length; step++) {
+        const tile = { x: fromX + dx * step, y: fromY + dy * step }
+        if (!onBoard(tile.x, tile.y)) {
+          open = false
+          break
+        }
+        const other = grid[indexOf(tile)]
+        if (other !== undefined && other.side === piece.side) {
+          open = false
+          break
+        }
+        if (other !== undefined && other.kind !== "King") blockers.push(other)
+        path.push(tile)
+      }
+      if (open) add({ target, path, blockers, length })
+    }
   }
   return lines
 }
@@ -316,11 +460,12 @@ export const shotOdds = (
     distance(line.target, keeper.tile)
   )
   const base = SAVE_BY_OFFSET[offset]
+  const floor = hasAbility(keeper, "KeeperReach") ? 20 : 5
   return {
     onTarget,
     save: base === undefined ? 0 : clamp(
       base + 3 * (keeper.stats.defence - 8) + 2 * (line.length - 1),
-      5,
+      floor,
       88
     ),
     keeper
@@ -336,7 +481,13 @@ export const Step = UiSchema.TaggedEnum({
   Move: { id: Schema.String, to: Tile },
   Pass: { id: Schema.String, to: Tile },
   Shoot: { id: Schema.String, target: Tile },
-  Tackle: { id: Schema.String },
+  Tackle: { id: Schema.String, on: Schema.String },
+  /** Substitution: swap two of your pieces once a match. */
+  Swap: { first: Schema.String, second: Schema.String },
+  /** Captain's armband: let pieces within two squares run again. */
+  Rally: { id: Schema.String },
+  /** Keeper clearance: random without `to`, aimed with Long passer. */
+  Clear: { id: Schema.String, to: Schema.NullOr(Tile) },
   EndTurn: {},
   /** Carry on after a goal or at half-time. */
   Resume: {}
@@ -354,7 +505,11 @@ export const MatchEvent = UiSchema.TaggedEnum({
   PlayedIntoSpace: { by: Schema.String, tile: Tile },
   CollectedBall: { by: Schema.String },
   Intercepted: Contest,
-  Tackled: { by: Schema.String, on: Schema.String },
+  Tackled: { by: Schema.String, on: Schema.String, stole: Schema.Boolean },
+  Dodged: { by: Schema.String, on: Schema.String },
+  Substituted: { first: Schema.String, second: Schema.String },
+  Rallied: { by: Schema.String },
+  Cleared: { by: Schema.String, tile: Tile },
   Scored: { by: Schema.String, side: Side, chance: Schema.Number },
   Saved: Contest,
   Blocked: Contest,
@@ -372,7 +527,9 @@ export interface Played {
 }
 
 /** Answers "does this happen?" for a chance in per cent. */
-export type Dice = (chance: number) => boolean
+export type Dice = ((chance: number) => boolean) & {
+  readonly pick?: (count: number) => number
+}
 
 class IllegalStep extends Error {}
 
@@ -392,9 +549,17 @@ const give = (match: Match, id: string): Match => ({
   ball: Ball.Held({ by: id })
 })
 
-const spend = (match: Match, id: string, used: "ran" | "played"): Match => ({
-  ...patch(match, id, { [used]: true }),
-  orders: match.orders - 1
+const spend = (match: Match, id: string, used: "ran" | "played"): Match => {
+  const piece = pieceById(match, id)!
+  const again = used === "ran" ? "ranAgain" : "playedAgain"
+  const changes = piece[used] ? { [again]: true } : { [used]: true }
+  return { ...patch(match, id, changes), orders: match.orders - 1 }
+}
+
+const bestStats = (a: Stats, b: Stats): Stats => ({
+  pass: Math.max(a.pass, b.pass),
+  shot: Math.max(a.shot, b.shot),
+  defence: Math.max(a.defence, b.defence)
 })
 
 const promote = (
@@ -403,27 +568,49 @@ const promote = (
   events: Array<MatchEvent>
 ): Match => {
   const piece = pieceById(match, id)!
-  if (piece.kind !== "Pawn" || piece.tile.x !== lastColumn(piece.side)) {
+  if (!piece.kinds.includes("Pawn") || piece.tile.x !== lastColumn(piece.side)) {
     return match
   }
   events.push(MatchEvent.Promoted({ by: id }))
-  return patch(match, id, { kind: "Queen", stats: profiles.Queen.stats })
+  const kinds = [...new Set(piece.kinds.map((kind) =>
+    kind === "Pawn" ? "Queen" : kind
+  ))]
+  return patch(match, id, {
+    kind: piece.kind === "Pawn" ? "Queen" : piece.kind,
+    kinds,
+    stats: piece.kinds.length > 1
+      ? bestStats(piece.stats, profiles.Queen.stats)
+      : profiles.Queen.stats
+  })
 }
 
 const endTurn = (match: Match, events: Array<MatchEvent>): Match => {
   const minute = match.minute + minutesPerTurn[match.pace]
+  const nextSide = opponent(match.side)
   const ended: Match = {
     ...match,
     minute: Math.min(minute, HALF_MINUTES * match.half),
     turn: match.turn + 1,
-    side: opponent(match.side),
-    orders: ORDERS_PER_TURN,
+    side: nextSide,
+    orders: match.orderLimits[nextSide],
     tackled: false,
-    pieces: match.pieces.map((piece) =>
-      piece.ran || piece.played
-        ? { ...piece, ran: false, played: false }
+    pieces: match.pieces.map((piece) => {
+      const dodgeUsed = hasAbility(piece, "Garrincha") ? false : piece.dodgeUsed
+      return piece.ran || piece.ranAgain || piece.played ||
+          piece.playedAgain || piece.tackledExtra || piece.captainUsed ||
+          dodgeUsed !== piece.dodgeUsed
+        ? {
+          ...piece,
+          ran: false,
+          ranAgain: false,
+          played: false,
+          playedAgain: false,
+          tackledExtra: false,
+          captainUsed: false,
+          dodgeUsed
+        }
         : piece
-    )
+    })
   }
   if (ended.status._tag === "Scored") return ended
   return whistle(ended, events)
@@ -531,6 +718,54 @@ export const play = (match: Match, step: Step, dice: Dice): Played => {
       return done(spend(give(match, kick.receiver.id), piece.id, "played"))
     }
 
+    case "Clear": {
+      const piece = actor(match, step.id, canClear)
+      if (step.to === null) {
+        if (hasAbility(piece, "LongPasser")) {
+          throw new IllegalStep("Aim the long pass")
+        }
+        const options = clearTilesFor(match)
+        if (options.length === 0) throw new IllegalStep("Nowhere to clear to")
+        const index = dice.pick === undefined ? 0 : dice.pick(options.length)
+        const to = options[
+          Math.min(options.length - 1, Math.max(0, index))
+        ]!
+        events.push(MatchEvent.Cleared({ by: piece.id, tile: to }))
+        return done(
+          spend(
+            { ...match, ball: Ball.Loose({ tile: to }) },
+            piece.id,
+            "played"
+          )
+        )
+      }
+      if (!hasAbility(piece, "LongPasser")) {
+        throw new IllegalStep("This keeper can't aim a long pass")
+      }
+      const kick = longPassFor(match, piece, step.to)
+      if (kick === undefined) throw new IllegalStep("No long pass there")
+      for (const { chance, piece: defender } of interceptorsOf(match, piece, kick)) {
+        if (dice(chance)) {
+          events.push(
+            MatchEvent.Intercepted({ by: defender.id, on: piece.id, chance })
+          )
+          return done(spend(give(match, defender.id), piece.id, "played"))
+        }
+      }
+      if (kick.receiver === undefined) {
+        events.push(MatchEvent.Cleared({ by: piece.id, tile: step.to }))
+        return done(
+          spend(
+            { ...match, ball: Ball.Loose({ tile: step.to }) },
+            piece.id,
+            "played"
+          )
+        )
+      }
+      events.push(MatchEvent.Passed({ by: piece.id, to: kick.receiver.id }))
+      return done(spend(give(match, kick.receiver.id), piece.id, "played"))
+    }
+
     case "Shoot": {
       const piece = actor(match, step.id, canPlay)
       const line = holdsBall(match, piece)
@@ -584,12 +819,85 @@ export const play = (match: Match, step: Step, dice: Dice): Played => {
 
     case "Tackle": {
       const piece = actor(match, step.id, canPlay)
-      const carrier = tackleTarget(match, piece)
-      if (match.tackled || carrier === undefined) throw new IllegalStep("Nobody to tackle")
-      events.push(MatchEvent.Tackled({ by: piece.id, on: carrier.id }))
+      const target = pieceById(match, step.on)
+      const carrier = carrierOf(match)
+      const allowed = target !== undefined &&
+        tackleTargets(match, piece).some((other) => other.id === target.id)
+      if (!allowed || !canTackle(match, piece)) {
+        throw new IllegalStep("Nobody to tackle")
+      }
+      const usedExtra = match.tackled
+      const tackledMatch: Match = {
+        ...match,
+        tackled: true,
+        orders: match.orders - 1,
+        pieces: usedExtra
+          ? match.pieces.map((other) =>
+            other.id === piece.id ? { ...other, tackledExtra: true } : other
+          )
+          : match.pieces
+      }
+      if (canDodge(target)) {
+        events.push(MatchEvent.Dodged({ by: target.id, on: piece.id }))
+        return done(patch(tackledMatch, target.id, { dodgeUsed: true }))
+      }
+      const stole = carrier?.id === target.id
+      events.push(
+        MatchEvent.Tackled({ by: piece.id, on: target.id, stole })
+      )
       // It costs an order, and leaves the winner free to kick the ball.
-      const won = { ...match, tackled: true, orders: match.orders - 1 }
-      return done(give(knockDown(won, carrier.id), piece.id))
+      const knocked = knockDown(tackledMatch, target.id)
+      const won = stole ? give(knocked, piece.id) : knocked
+      return done(won)
+    }
+
+    case "Swap": {
+      if (match.status._tag !== "Playing" || match.substitutionsLeft[match.side] <= 0) {
+        throw new IllegalStep("No substitution left")
+      }
+      const first = pieceById(match, step.first)
+      const second = pieceById(match, step.second)
+      if (
+        first === undefined || second === undefined || first.id === second.id ||
+        first.side !== match.side || second.side !== match.side ||
+        isDown(match, first) || isDown(match, second)
+      ) throw new IllegalStep("Can't swap those pieces")
+      const swapped = patch(
+        patch(match, first.id, { tile: second.tile }),
+        second.id,
+        { tile: first.tile }
+      )
+      events.push(
+        MatchEvent.Substituted({ first: first.id, second: second.id })
+      )
+      const promoted = promote(
+        promote(swapped, first.id, events),
+        second.id,
+        events
+      )
+      return done({
+        ...promoted,
+        substitutionsLeft: {
+          ...promoted.substitutionsLeft,
+          [match.side]: promoted.substitutionsLeft[match.side] - 1
+        }
+      })
+    }
+
+    case "Rally": {
+      const piece = actor(match, step.id, canRally)
+      events.push(MatchEvent.Rallied({ by: piece.id }))
+      const rallying = patch(match, piece.id, { captainUsed: true })
+      return done({
+        ...rallying,
+        orders: rallying.orders - 1,
+        pieces: rallying.pieces.map((other) =>
+          other.side === piece.side && !isDown(match, other) &&
+            distance(other.tile, piece.tile) <= 2
+            ? { ...other, ran: false, ranAgain: false }
+            : other
+        )
+      })
     }
 
     case "EndTurn":
@@ -601,14 +909,36 @@ export const play = (match: Match, step: Step, dice: Dice): Played => {
   }
 }
 
-/** The opposing carrier, when it stands on a square this piece captures on. */
-export const tackleTarget = (match: Match, piece: Piece): Piece | undefined => {
+/**
+ * Opponents this piece may tackle: the opposing carrier when it stands on a
+ * square the piece guards, plus any other guarded opponent when an ability
+ * allows a tackle off the ball.
+ */
+export const tackleTargets = (
+  match: Match,
+  piece: Piece
+): ReadonlyArray<Piece> => {
   const carrier = carrierOf(match)
-  return carrier !== undefined && carrier.side !== piece.side &&
-      guards(piece, carrier.tile)
-    ? carrier
-    : undefined
+  const guardedOpponent = (other: Piece) =>
+    other.side !== piece.side && !isDown(match, other) &&
+    guards(piece, other.tile)
+  const out: Array<Piece> = []
+  if (carrier !== undefined && guardedOpponent(carrier)) out.push(carrier)
+  const offTheBall = holdsBall(match, piece)
+    ? hasAbility(piece, "CarrierTackle")
+    : carrier?.side === piece.side && hasAbility(piece, "OffensiveTackle")
+  if (offTheBall) {
+    for (const other of match.pieces) {
+      if (other.id === carrier?.id) continue
+      if (guardedOpponent(other)) out.push(other)
+    }
+  }
+  return out
 }
+
+/** The first opponent this piece may tackle, if any. */
+export const tackleTarget = (match: Match, piece: Piece): Piece | undefined =>
+  tackleTargets(match, piece)[0]
 
 // ---------------------------------------------------------------------------
 // Dice and forecasts
@@ -628,11 +958,16 @@ export const playSeeded = (
   step: Step
 ): Played & { readonly rolled: boolean } => {
   let seed = match.seed
-  const played = play(match, step, (chance) => {
+  const draw = (): number => {
     const [value, next] = roll(seed)
     seed = next
-    return value * 100 < chance
-  })
+    return value
+  }
+  const dice: Dice = Object.assign(
+    (chance: number) => draw() * 100 < chance,
+    { pick: (count: number) => Math.min(count - 1, Math.floor(draw() * count)) }
+  )
+  const played = play(match, step, dice)
   return {
     events: played.events,
     match: { ...played.match, seed },
@@ -650,21 +985,39 @@ export interface Outcome extends Played {
  * the dice, so a forecast can't disagree with what the dice then do.
  */
 export const outcomesOf = (match: Match, step: Step): ReadonlyArray<Outcome> => {
+  type Choice = boolean | number
   const out: Array<Outcome> = []
-  const explore = (script: ReadonlyArray<boolean>) => {
+  const explore = (script: ReadonlyArray<Choice>) => {
     let index = 0
     let probability = 1
-    const open: Array<ReadonlyArray<boolean>> = []
-    const taken: Array<boolean> = []
-    const played = play(match, step, (chance) => {
+    const open: Array<Array<Choice>> = []
+    const taken: Array<Choice> = []
+    const rollDie = (chance: number): boolean => {
       const scripted = script[index]
-      const result = scripted ?? false
-      if (scripted === undefined) open.push([...taken, true])
+      let result = false
+      if (typeof scripted === "boolean") result = scripted
+      else open.push([...taken, true])
       index++
       taken.push(result)
       probability *= (result ? chance : 100 - chance) / 100
       return result
-    })
+    }
+    const pickOne = (count: number): number => {
+      const scripted = script[index]
+      let value = 0
+      if (typeof scripted === "number") value = scripted
+      else {
+        for (let option = 1; option < count; option++) {
+          open.push([...taken, option])
+        }
+      }
+      index++
+      taken.push(value)
+      probability *= 1 / count
+      return value
+    }
+    const dice: Dice = Object.assign(rollDie, { pick: pickOne })
+    const played = play(match, step, dice)
     if (probability > 0) out.push({ ...played, probability })
     for (const next of open) explore(next)
   }
@@ -678,16 +1031,30 @@ export const cameOff = ({ events, match }: Outcome, side: Side): boolean =>
     ? match.status.side === side
     : !events.some((event) =>
       event._tag === "Intercepted" || event._tag === "Saved" ||
-      event._tag === "Blocked" || event._tag === "MissedTarget"
+      event._tag === "Blocked" || event._tag === "MissedTarget" ||
+      event._tag === "Dodged"
     )
 
 /** The chance in per cent that a step does what the player wants. */
-export const chanceOf = (match: Match, step: Step): number =>
-  Math.round(
+export const chanceOf = (match: Match, step: Step): number => {
+  if (step._tag === "Clear") {
+    if (step.to === null) return 100
+    const piece = pieceById(match, step.id)
+    const kick = piece === undefined ? undefined : longPassFor(match, piece, step.to)
+    if (piece === undefined || kick === undefined) return 0
+    return Math.round(
+      100 * interceptorsOf(match, piece, kick).reduce(
+        (through, { chance }) => through * (1 - chance / 100),
+        1
+      )
+    )
+  }
+  return Math.round(
     100 * outcomesOf(match, step)
       .filter((outcome) => cameOff(outcome, match.side))
       .reduce((sum, { probability }) => sum + probability, 0)
   )
+}
 
 /** `chanceOf` a shot, worked out directly because the rival asks so often. */
 export const shotChance = (

@@ -1,20 +1,30 @@
 import type { Html } from "@effect/ui/html"
 import { forward, type Side } from "../../domain/Board.ts"
+import { abilityNames, abilityTexts, rangeKeys, rangeNames } from "../../domain/Career.ts"
 import type { Match } from "../../domain/Match.ts"
 import {
+  type Form,
+  guardOffsetsFor,
+  hasAbility,
   type Kind,
+  movePatternsFor,
+  NO_RANGES,
   type Offset,
-  passPatternsOf,
+  passPatternsFor,
   type Pattern,
   type Piece,
-  profiles
+  profiles,
+  type Ranges
 } from "../../domain/Piece.ts"
 import {
   BLOCK_CHANCE,
   gridOf,
+  holdsBall,
   interceptorsOf,
   isDown,
   kicksFor,
+  longPassFor,
+  pieceById,
   shotLinesFor,
   shotOdds
 } from "../../domain/Rules.ts"
@@ -34,14 +44,19 @@ const offsetsOf = (pattern: Pattern): ReadonlyArray<Offset> =>
     )
 
 /** A 9 × 9 chart of where a piece runs, passes and tackles from the middle. */
-export const PatternChart = <M>(h: Html.H<M>, kind: Kind, side: Side) => {
-  const profile = profiles[kind]
+export const PatternChart = <M>(h: Html.H<M>, kind: Kind, side: Side) =>
+  chart(h, { kinds: [kind], ranges: NO_RANGES }, side, `How the ${kind} runs, passes and tackles`)
+
+const chart = <M>(
+  h: Html.H<M>,
+  form: Form,
+  side: Side,
+  label: string
+) => {
   const key = ([dx, dy]: Offset) => `${dx},${dy}`
-  const runs = new Set(profile.move.flatMap(offsetsOf).map(key))
-  const guards = new Set(profile.guard.map(key))
-  const passes = new Set(
-    passPatternsOf(kind).flatMap(offsetsOf).map(key)
-  )
+  const runs = new Set(movePatternsFor(form).flatMap(offsetsOf).map(key))
+  const guards = new Set(guardOffsetsFor(form).map(key))
+  const passes = new Set(passPatternsFor(form).flatMap(offsetsOf).map(key))
   const cells = Array.from({ length: 81 }, (_, index) => {
     const column = index % 9
     const row = Math.floor(index / 9)
@@ -50,7 +65,7 @@ export const PatternChart = <M>(h: Html.H<M>, kind: Kind, side: Side) => {
   return h.svg.class("chart").attrs({
     viewBox: "0 0 90 90",
     role: "img",
-    "aria-label": `How the ${kind} runs, passes and tackles`
+    "aria-label": label
   }).children(
     cells.flatMap(({ column, offset, row }) => {
       const x = column * 10
@@ -111,14 +126,39 @@ const condition = (match: Match, piece: Piece): string | null => {
       : "On the grass. Guards nothing."
   }
   if (piece.side !== match.side) return null
-  if (piece.ran && piece.played) return "Has run and played this turn."
-  if (piece.ran) return "Has run. Can still play the ball or tackle."
-  if (piece.played) return "Has played. Can still run."
+  const extra = hasAbility(piece, "ExtraAction")
+  const ranOut = piece.ran && (!extra || piece.ranAgain)
+  const playedOut = piece.played && (!extra || piece.playedAgain)
+  if (ranOut && playedOut) return "Has run and played this turn."
+  if (ranOut) return "Has run. Can still play the ball or tackle."
+  if (playedOut) return "Has played. Can still run."
   return null
 }
 
+const traitsOf = (piece: Piece): ReadonlyArray<{ readonly label: string; readonly text: string }> => [
+  ...piece.abilities.map((ability) => ({
+    label: abilityNames[ability],
+    text: abilityTexts[ability]
+  })),
+  ...(Object.entries(rangeKeys) as ReadonlyArray<[keyof typeof rangeKeys, keyof Ranges]>)
+    .filter(([, key]) => piece.ranges[key] > 0)
+    .map(([name, key]) => ({
+      label: `${rangeNames[name]} +${piece.ranges[key]}`,
+      text: `One square more of ${rangeNames[name]}.`
+    })),
+  ...(piece.ranges.shot > 0
+    ? [{
+      label: `Cannon shot +${piece.ranges.shot}`,
+      text: "Its shots reach two squares further per Cannon shot."
+    }]
+    : [])
+]
+
 const pieceCard = GameDef.fragment((h, match: Match, piece: Piece) => {
   const state = condition(match, piece)
+  const traits = traitsOf(piece)
+  const roles = piece.kinds.map((kind) => profiles[kind].role).join(" / ")
+  const forms = piece.kinds.join(" + ")
   return h.section.class("card", `card-${piece.side.toLowerCase()}`)
     .attr("aria-label", piece.name).children(
       h.div.class("card-head").children(
@@ -127,9 +167,7 @@ const pieceCard = GameDef.fragment((h, match: Match, piece: Piece) => {
         ),
         h.div(
           h.h2(piece.name),
-          h.p.class("card-role").children(
-            `${profiles[piece.kind].role} · ${piece.kind}`
-          )
+          h.p.class("card-role").children(`${roles} · ${forms}`)
         )
       ),
       h.div.class("card-body").children(
@@ -144,9 +182,19 @@ const pieceCard = GameDef.fragment((h, match: Match, piece: Piece) => {
             )
           )
         ),
-        PatternChart(h, piece.kind, piece.side)
+        chart(
+          h,
+          piece,
+          piece.side,
+          `How ${piece.name} runs, passes and tackles`
+        )
       ),
       ChartLegend(h),
+      traits.length > 0 && h.ul.class("traits").children(
+        traits.map(({ label, text }) =>
+          h.li.class("trait").attr("title", text).children(label)
+        )
+      ),
       h.p.class("card-note").children(state ?? profiles[piece.kind].summary)
     )
 })
@@ -192,6 +240,13 @@ const factorsOf = (
         ({ chance, piece }) => ({ label: `${piece.name} cuts it`, value: `${chance}%` })
       )
     }
+    case "Clear": {
+      if (step.to === null) return []
+      const kick = longPassFor(match, piece, step.to)
+      return kick === undefined ? [] : interceptorsOf(match, piece, kick).map(
+        ({ chance, piece }) => ({ label: `${piece.name} cuts it`, value: `${chance}%` })
+      )
+    }
     default:
       return []
   }
@@ -201,12 +256,24 @@ export const titles: Record<Target["kind"], string> = {
   run: "Run",
   pass: "Pass",
   shoot: "Shot",
-  tackle: "Tackle"
+  tackle: "Tackle",
+  clear: "Long pass"
 }
 
 const stakes: Partial<Record<Target["kind"], string>> = {
   shoot: "A shot ends your turn.",
-  tackle: "Always wins the ball. They are on the grass until after their next turn."
+  tackle: "Always wins the ball. They are on the grass until after their next turn.",
+  clear: "An aimed clearance towards the halfway line, cut out like a pass."
+}
+
+const stakeOf = (match: Match, target: Target): string | undefined => {
+  if (target.kind === "tackle" && target.step._tag === "Tackle") {
+    const victim = pieceById(match, target.step.on)
+    return victim !== undefined && holdsBall(match, victim)
+      ? stakes.tackle
+      : "Knocks them down until after their next turn."
+  }
+  return stakes[target.kind]
 }
 
 const forecast = GameDef.fragment((h, match: Match, piece: Piece, target: Target) =>
@@ -221,7 +288,7 @@ const forecast = GameDef.fragment((h, match: Match, piece: Piece, target: Target
           h.div.children(h.dt(label), h.dd(value))
         )
       ),
-      stakes[target.kind] !== undefined && h.p(stakes[target.kind]!)
+      stakeOf(match, target) !== undefined && h.p(stakeOf(match, target)!)
     )
 )
 

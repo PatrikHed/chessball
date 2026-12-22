@@ -9,6 +9,15 @@ in Fire Emblem: pick a piece, see what it can do and at what odds, then commit.
 Play against the computer at three levels, or against a friend on one screen:
 **[chessball.rutdal.se](https://chessball.rutdal.se)**
 
+There is also a **career**: five matches against rising opposition, drafting an
+upgrade after every win (with one draft reroll per run). Add an extra pawn or an
+extra order a turn, give a piece a side-step, back-step, checkers jump,
+off-the-ball tackle, Dribbler/Garrincha dodge, Tireless tackling, Cannon shot,
+Keeper's reach or Captain's armband rally, give the King Long passer, unlock a
+substitution, move a Pawn closer to promotion, extend a piece's range, let it
+act twice a turn, replace a piece, or merge two pieces' moves into one. A loss
+or draw ends the run; progress is saved in the browser.
+
 To run it yourself:
 
 ```sh
@@ -33,6 +42,9 @@ bun run dev
   pass or shoot straight away. Whoever loses it is out of the game until after
   their next turn.
 - **A Pawn that reaches the far line** becomes a Queen for the rest of the match.
+- **A King holding the ball** can clear it to a random empty square within two
+  squares of the halfway line. The Long passer career upgrade replaces that with
+  an aimed pass to a chosen square in the same band.
 
 The same rules, with a chart for every piece, are under "How to play" in the game.
 
@@ -51,7 +63,7 @@ The same rules, with a chart for every piece, are under "How to play" in the gam
 
 | Path | Holds |
 | --- | --- |
-| `src/domain` | The game without a screen: board, pieces, match, rules and the computer player |
+| `src/domain` | The game without a screen: board, pieces, match, rules, career upgrades and the computer player |
 | `src/game` | The match as an Effect UI component: model, messages, update and views |
 | `src/App.ts` | The set-up screen, which mounts the match |
 | `scripts/simulate.ts` | Plays the computer against itself, for balancing |

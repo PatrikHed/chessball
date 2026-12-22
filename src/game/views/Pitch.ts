@@ -45,7 +45,8 @@ const actionName: Record<Target["kind"], string> = {
   run: "Run here",
   pass: "Pass",
   shoot: "Shoot",
-  tackle: "Tackle"
+  tackle: "Tackle",
+  clear: "Long pass"
 }
 
 /** Reads the cursor's square aloud, for play with a keyboard and a screen reader. */
@@ -181,6 +182,7 @@ export const pitch = GameDef.fragment((h, model: GameModel) => {
               "piece",
               `piece-${piece.side.toLowerCase()}`,
               piece.id === model.selected && !rival && "is-selected",
+              piece.id === model.substituteFirst && !rival && "is-selected",
               isDown(match, piece) && "is-down",
               piece.side === match.side && !rival && !ready.has(piece.id) &&
                 match.status._tag === "Playing" && "is-spent",

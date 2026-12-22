@@ -20,17 +20,58 @@ export const Stats = Schema.Struct({
 })
 export type Stats = typeof Stats.Type
 
+export const Ability = Schema.Literals([
+  "SideStep",
+  "BackStep",
+  "CheckersJump",
+  "CarrierTackle",
+  "OffensiveTackle",
+  "ExtraAction",
+  "Dribbler",
+  "Garrincha",
+  "KeeperReach",
+  "Tireless",
+  "Captain",
+  "LongPasser"
+])
+export type Ability = typeof Ability.Type
+
+export const Ranges = Schema.Struct({
+  move: Schema.Number,
+  pass: Schema.Number,
+  tackle: Schema.Number,
+  shot: Schema.Number
+})
+export type Ranges = typeof Ranges.Type
+
+export const NO_RANGES: Ranges = { move: 0, pass: 0, tackle: 0, shot: 0 }
+
 export const Piece = Schema.Struct({
   id: Schema.String,
   name: Schema.String,
   side: Side,
   kind: Kind,
+  /** Every piece whose moves, kicks and guards this piece has. */
+  kinds: Schema.Array(Kind),
   stats: Stats,
+  abilities: Schema.Array(Ability),
+  ranges: Ranges,
   tile: Tile,
+  /** Where the piece stands in its side's formation at kick-off. */
+  anchor: Tile,
   /** Each piece runs once and kicks once a turn, in either order. */
   ran: Schema.Boolean,
+  /** Extra action: the second run and play of the turn. */
+  ranAgain: Schema.Boolean,
   /** Passed or shot this turn. */
   played: Schema.Boolean,
+  playedAgain: Schema.Boolean,
+  /** Dribbler or Garrincha has already dodged a tackle. */
+  dodgeUsed: Schema.Boolean,
+  /** Tireless has already used its extra tackle this turn. */
+  tackledExtra: Schema.Boolean,
+  /** Captain has rallied this turn. */
+  captainUsed: Schema.Boolean,
   /** Tackled: on the grass, guarding nothing, until this turn number. */
   downUntil: Schema.Number
 })
@@ -143,6 +184,46 @@ export const profiles: Record<Kind, Profile> = {
   }
 }
 
+export interface Form {
+  readonly kinds: ReadonlyArray<Kind>
+  readonly ranges: Ranges
+}
+
+export const hasAbility = (
+  piece: { readonly abilities: ReadonlyArray<Ability> },
+  ability: Ability
+): boolean => piece.abilities.includes(ability)
+
+const extendedOffsets = (
+  offsets: ReadonlyArray<Offset>,
+  bonus: number
+): ReadonlyArray<Offset> =>
+  bonus <= 0
+    ? offsets
+    : offsets.flatMap(([dx, dy]) =>
+      Array.from({ length: bonus + 1 }, (_, step): Offset => [
+        dx === 0 ? 0 : dx + Math.sign(dx) * step,
+        dy === 0 ? 0 : dy + Math.sign(dy) * step
+      ])
+    )
+
+export const extendPattern = (pattern: Pattern, bonus: number): Pattern => {
+  if (bonus <= 0) return pattern
+  return pattern._tag === "Slide"
+    ? { ...pattern, range: pattern.range + bonus }
+    : { _tag: "Leap", offsets: extendedOffsets(pattern.offsets, bonus) }
+}
+
+const kindsOf = (form: Form): ReadonlyArray<Kind> =>
+  form.kinds.length > 0 ? form.kinds : ["Pawn"]
+
+export const movePatternsFor = (form: Form): ReadonlyArray<Pattern> =>
+  kindsOf(form).flatMap((kind) =>
+    profiles[kind].move.map((pattern) =>
+      extendPattern(pattern, form.ranges.move)
+    )
+  )
+
 /**
  * The patterns a piece passes along: the squares it can walk to and the eight
  * around it. A Pawn passes like a Queen, since that is what it becomes.
@@ -151,6 +232,32 @@ export const passPatternsOf = (kind: Kind): ReadonlyArray<Pattern> =>
   kind === "Pawn"
     ? [...profiles.Queen.move, AROUND]
     : [...profiles[kind].move, AROUND]
+
+export const passPatternsFor = (form: Form): ReadonlyArray<Pattern> =>
+  kindsOf(form).flatMap((kind) =>
+    passPatternsOf(kind).map((pattern) =>
+      extendPattern(pattern, form.ranges.pass)
+    )
+  )
+
+export const kickPatternsFor = (form: Form): ReadonlyArray<Pattern> =>
+  kindsOf(form).map((kind) =>
+    extendPattern(profiles[kind].kick, form.ranges.shot)
+  )
+
+/**
+ * Offsets a piece guards, in its own forward frame. Extra tackle range
+ * stretches each guard along its direction.
+ */
+export const guardOffsetsFor = (form: Form): ReadonlyArray<Offset> =>
+  kindsOf(form).flatMap((kind) =>
+    profiles[kind].guard.flatMap(([dx, dy]) =>
+      Array.from({ length: form.ranges.tackle + 1 }, (_, step): Offset => [
+        dx * (step + 1),
+        dy * (step + 1)
+      ])
+    )
+  )
 
 interface Recruit {
   readonly id: string
@@ -184,23 +291,29 @@ export const turned = (side: Side, tile: Tile): Tile =>
     : { x: WIDTH - 1 - tile.x, y: HEIGHT - 1 - tile.y }
 
 export const lineUp = (side: Side): ReadonlyArray<Piece> =>
-  squad.map(({ id, kind, names, tile }) => ({
-    id: `${side}/${id}`,
-    name: names[side === "Ivory" ? 0 : 1],
-    side,
-    kind,
-    stats: profiles[kind].stats,
-    tile: turned(side, tile),
-    ran: false,
-    played: false,
-    downUntil: 0
-  }))
-
-const anchors = new Map(
-  (["Ivory", "Ebony"] as const).flatMap((side) =>
-    lineUp(side).map((piece) => [piece.id, piece.tile] as const)
-  )
-)
+  squad.map(({ id, kind, names, tile }) => {
+    const placed = turned(side, tile)
+    return {
+      id: `${side}/${id}`,
+      name: names[side === "Ivory" ? 0 : 1],
+      side,
+      kind,
+      kinds: [kind],
+      stats: profiles[kind].stats,
+      abilities: [],
+      ranges: NO_RANGES,
+      tile: placed,
+      anchor: placed,
+      ran: false,
+      ranAgain: false,
+      played: false,
+      playedAgain: false,
+      dodgeUsed: false,
+      tackledExtra: false,
+      captainUsed: false,
+      downUntil: 0
+    }
+  })
 
 /** Where a piece stands in its side's formation. */
-export const anchorOf = (piece: Piece): Tile => anchors.get(piece.id) ?? piece.tile
+export const anchorOf = (piece: Piece): Tile => piece.anchor

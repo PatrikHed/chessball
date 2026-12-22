@@ -3,6 +3,7 @@ import { Story } from "@effect/ui/testing"
 import { expect, test } from "bun:test"
 import { Effect, type Scope } from "effect"
 import { carrierOf, pieceById, Step } from "../src/domain/Rules.ts"
+import { lineUp } from "../src/domain/Piece.ts"
 import { GameNoDeps } from "../src/game/Game.ts"
 import { GameMessage, type Opponent } from "../src/game/GameDef.ts"
 import { selectedPiece } from "../src/game/state.ts"
@@ -73,6 +74,37 @@ test("a tackle is certain, so it takes one tap and can be undone", () =>
       .some(({ kind }) => kind === "pass")).toBe(true)
     story.send(GameMessage.RequestedUndo())
     expect(carrierOf(story.model.match)?.id).toBe("Ivory/striker")
+  })))
+
+test("a career match carries extra orders and lets a substitution swap two pieces", () =>
+  run(Effect.gen(function*() {
+    const story = yield* Story.make(GameNoDeps, {
+      opponent: "Friend",
+      pace: "Rapid",
+      seed: 5,
+      career: {
+        round: 0,
+        rounds: 5,
+        squad: lineUp("Ivory"),
+        orders: 1,
+        substitution: true
+      }
+    }).pipe(
+      Effect.map((story) => story.resolve(HtmlCommand.Focus, { found: true }))
+    )
+    expect(story.model.match.orders).toBe(6)
+    expect(story.model.match.orderLimits.Ivory).toBe(6)
+    story.send(GameMessage.RequestedSubstitute())
+    expect(story.model.substituting).toBe(true)
+    story.send(click(7, 5))
+    expect(story.model.substituteFirst).toBe("Ivory/striker")
+    story.send(click(4, 5))
+    expect(pieceById(story.model.match, "Ivory/striker")?.tile)
+      .toEqual({ x: 4, y: 5 })
+    expect(pieceById(story.model.match, "Ivory/queen")?.tile)
+      .toEqual({ x: 7, y: 5 })
+    expect(story.model.match.substitutionsLeft.Ivory).toBe(0)
+    expect(story.model.substituting).toBe(false)
   })))
 
 test("the rival is asked on its turn, and its orders are played until it ends it", () =>

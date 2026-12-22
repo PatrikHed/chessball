@@ -2,7 +2,7 @@ import { Component, Head } from "@effect/ui"
 import { HtmlCommand, HtmlSubscription } from "@effect/ui/html"
 import { Layer } from "effect"
 import { HEIGHT, sameTile, WIDTH } from "../domain/Board.ts"
-import { Step } from "../domain/Rules.ts"
+import { canClear, canRally, isDown, Step } from "../domain/Rules.ts"
 import {
   type Direction,
   GameDef,
@@ -73,6 +73,26 @@ const chooseTile = GameDef.update("ClickedTile", ($, { tile }) => {
     isRivalTurn($.model, $.props.opponent) || match.status._tag !== "Playing"
   ) return $.evolve({ cursor: tile })
 
+  if ($.model.substituting) {
+    const piece = pieceAt($.model, tile)
+    if (
+      piece === undefined || piece.side !== match.side || isDown(match, piece)
+    ) return $.evolve({ cursor: tile })
+    const first = $.model.substituteFirst
+    if (first === null) {
+      return $.evolve({
+        cursor: tile,
+        substituteFirst: piece.id,
+        selected: null,
+        aim: "Run"
+      })
+    }
+    if (first === piece.id) {
+      return $.evolve({ cursor: tile, substituteFirst: null })
+    }
+    return $.combine(playing(Step.Swap({ first, second: piece.id })))
+  }
+
   const target = targetAt($.model, tile)
   if (target !== undefined) {
     // A tap has no hover before it, so the first one on a risky square shows
@@ -94,7 +114,18 @@ const chooseTile = GameDef.update("ClickedTile", ($, { tile }) => {
 
 /** The game without its rival, so that a test can provide a scripted one. */
 export const GameNoDeps = GameDef.make({
-  init: ($) => $.set(startGame($.props)).run(focusPitch),
+  init: ($) =>
+    $.set(startGame({
+      pace: $.props.pace,
+      seed: $.props.seed,
+      ...($.props.career === undefined
+        ? {}
+        : {
+          squad: $.props.career.squad,
+          orders: $.props.career.orders,
+          substitution: $.props.career.substitution
+        })
+    })).run(focusPitch),
 
   update: {
     HoveredTile: ($, { tile }) => $.evolve({ cursor: tile }),
@@ -111,9 +142,16 @@ export const GameNoDeps = GameDef.make({
         }
       })
     },
-    PressedEscape: ($) => $.evolve({ selected: null, aim: "Run" }),
+    PressedEscape: ($) =>
+      $.evolve({
+        selected: null,
+        aim: "Run",
+        substituting: false,
+        substituteFirst: null
+      }),
     RequestedNextPiece: ($) => {
       if (isRivalTurn($.model, $.props.opponent)) return $.model
+      if ($.model.substituting) return $.model
       const ready = readyPieces($.model)
       const current = ready.findIndex(({ id }) => id === $.model.selected)
       const next = ready[(current + 1) % ready.length]
@@ -137,12 +175,47 @@ export const GameNoDeps = GameDef.make({
         isRivalTurn($.model, $.props.opponent)
         ? $.model
         : $.combine(playing(Step.EndTurn())),
+    RequestedSubstitute: ($) => {
+      const { match, substituting } = $.model
+      if (
+        isRivalTurn($.model, $.props.opponent) ||
+        match.status._tag !== "Playing" ||
+        match.substitutionsLeft[match.side] <= 0
+      ) return $.model
+      return $.evolve({
+        substituting: !substituting,
+        substituteFirst: null,
+        selected: null,
+        aim: "Run"
+      })
+    },
+    RequestedRally: ($, { id }) => {
+      if (isRivalTurn($.model, $.props.opponent)) return $.model
+      const piece = $.model.match.pieces.find((other) => other.id === id)
+      if (
+        piece === undefined || !canRally($.model.match, piece)
+      ) return $.model
+      return $.combine(playing(Step.Rally({ id })))
+    },
+    RequestedClear: ($, { id }) => {
+      if (isRivalTurn($.model, $.props.opponent)) return $.model
+      const piece = $.model.match.pieces.find((other) => other.id === id)
+      if (
+        piece === undefined || !canClear($.model.match, piece)
+      ) return $.model
+      return $.combine(playing(Step.Clear({ id, to: null })))
+    },
     RequestedRestart: ($) => {
       const { match } = $.model
       switch (match.status._tag) {
         case "Playing":
           return $.model
         case "FullTime":
+          if ($.props.career !== undefined) {
+            return $.emit(GameEvents.CareerFinished({
+              won: match.score.Ivory > match.score.Ebony
+            }))
+          }
           // The dice have moved on since the last match began, so this is a new one.
           return $.set(startGame({ pace: match.pace, seed: match.seed }))
             .run(focusPitch)

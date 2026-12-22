@@ -105,6 +105,11 @@ button:disabled { cursor: default; }
 .choice:has(:focus-visible) { outline: 3px solid var(--gold); outline-offset: 2px; }
 .choice-title { font-weight: 600; }
 .choice-text { font-size: 0.9rem; color: var(--haze); }
+.choices-mode { grid-template-columns: repeat(2, 1fr); }
+.setup-career-blurb { max-width: 34rem; color: var(--haze); text-wrap: pretty; }
+.career-save { display: grid; gap: 0.75rem; }
+.career-save-text { color: var(--haze); }
+.setup-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; }
 
 /* Match layout ------------------------------------------------------------ */
 
@@ -125,6 +130,7 @@ button:disabled { cursor: default; }
 .team-ebony.is-up { border-color: var(--ebony-base); }
 .clock { display: grid; place-content: center; min-width: 5rem; text-align: center; font-size: 0.95rem; line-height: 1.1; color: var(--haze); }
 .clock-minute { font-size: 1.4rem; font-weight: 700; color: var(--chalk); font-variant-numeric: tabular-nums; }
+.clock-round { font-size: 0.7rem; color: var(--haze); }
 
 /* Pitch. Every square, piece and the ball sit at --x, --y; --col and --row
    turn those into places on the screen, so a phone can play up the page. The
@@ -172,6 +178,7 @@ button:disabled { cursor: default; }
 .can-pass::after { background: rgb(255 204 61 / 0.55); box-shadow: inset 0 0 0 3px #fff0b8; }
 .can-shoot::after { background: rgb(255 255 255 / 0.7); box-shadow: inset 0 0 0 3px white; }
 .can-tackle::after { background: rgb(255 74 52 / 0.72); box-shadow: inset 0 0 0 3px #ffd0c8; }
+.can-clear::after { background: rgb(120 255 200 / 0.58); box-shadow: inset 0 0 0 3px #dcfff2; }
 .at-cursor::before { content: ""; position: absolute; inset: 0; z-index: 1; border: 3px solid var(--chalk); border-radius: 4px; pointer-events: none; }
 .is-waiting { cursor: progress; }
 
@@ -250,6 +257,7 @@ button:disabled { cursor: default; }
 .break-scored .break-title { color: var(--gold); }
 .break-score { font: 600 clamp(1.5rem, 4cqw, 2.4rem) / 1.1 var(--display); font-variant-numeric: tabular-nums; }
 .break-actions { display: flex; gap: 0.6rem; margin-top: 0.8rem; }
+.break-detail { color: var(--haze); }
 
 /* Controls ---------------------------------------------------------------- */
 
@@ -287,6 +295,8 @@ button:disabled { cursor: default; }
 .stats dd { display: grid; grid-template-columns: 1fr 1.2rem; align-items: center; gap: 0.4rem; text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
 .bar { height: 6px; border-radius: 3px; background: linear-gradient(var(--run) 0 0) 0 / calc(var(--value) * 10%) 100% no-repeat var(--line); }
 .card-note { margin-top: 0.6rem; font-size: 0.95rem; text-wrap: pretty; }
+.traits { display: flex; flex-wrap: wrap; gap: 0.35rem; margin-top: 0.55rem; }
+.trait { padding: 0.12rem 0.5rem; border-radius: 999px; background: #3b3a6b; box-shadow: inset 0 0 0 1px var(--line); font-size: 0.78rem; font-weight: 600; }
 
 .chart { display: block; width: 100%; aspect-ratio: 1; }
 .chart-empty { fill: #3b3559; }
@@ -317,6 +327,37 @@ button:disabled { cursor: default; }
 .log-minute.is-ivory { color: #8dbdff; }
 .log-minute.is-ebony { color: #ff9a8e; }
 .log-empty { color: var(--haze); }
+
+/* Career -------------------------------------------------------------------- */
+
+.career-screen { max-width: 70rem; margin: 0 auto; padding: clamp(1.25rem, 5vw, 4rem) 1.25rem 2rem; display: grid; gap: 2rem; }
+.career-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 1rem; }
+.career-kicker { font: 600 0.95rem var(--display); letter-spacing: 0.08em; text-transform: uppercase; color: var(--gold); }
+.career-head h1, .career-over h1 { font-size: clamp(2.6rem, 6vw, 4.5rem); line-height: 0.95; }
+.career-lead { max-width: 42rem; font-size: 1.1rem; color: var(--haze); text-wrap: pretty; }
+.draft-offer { display: grid; gap: 1rem; }
+.draft-offer-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 1rem; }
+.upgrade-options { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; align-items: stretch; }
+.upgrade-card { display: grid; gap: 0.4rem; padding: 1.2rem 1.25rem 1.35rem; border: 0; border-radius: 10px; background: var(--dusk); box-shadow: inset 0 0 0 1px var(--line); text-align: left; color: var(--chalk); }
+.upgrade-option { cursor: pointer; align-content: start; transition: transform 140ms ease, background 140ms, box-shadow 140ms; }
+.upgrade-option:hover { background: #383155; box-shadow: inset 0 0 0 2px var(--gold); transform: translateY(-2px); }
+.upgrade-number { width: 1.7rem; height: 1.7rem; display: grid; place-items: center; border-radius: 50%; background: var(--gold); color: #2b2108; font: 700 1rem var(--display); }
+.upgrade-title { font: 600 1.55rem/1.1 var(--display); }
+.upgrade-text { color: var(--haze); text-wrap: pretty; }
+.upgrade-chosen { max-width: 36rem; box-shadow: inset 0 0 0 2px var(--gold); }
+.upgrade-chosen h2 { font-size: 1.8rem; }
+.upgrade-chosen p { color: var(--haze); }
+.draft-target { display: grid; gap: 1.25rem; justify-items: start; }
+.piece-picker { display: grid; grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr)); gap: 0.75rem; width: 100%; }
+.pick-piece { display: grid; grid-template-columns: 3rem 1fr; grid-template-rows: auto auto auto; column-gap: 0.7rem; align-items: center; padding: 0.7rem 0.8rem; border: 0; border-radius: 8px; background: var(--dusk); box-shadow: inset 0 0 0 1px var(--line); text-align: left; color: var(--chalk); }
+.pick-piece:hover { background: #383155; box-shadow: inset 0 0 0 2px var(--gold); }
+.pick-figure { grid-row: 1 / 4; width: 3rem; height: 3rem; }
+.pick-name { font-weight: 600; line-height: 1.15; }
+.pick-kind { font-size: 0.85rem; color: var(--haze); }
+.pick-traits { font-size: 0.78rem; color: var(--gold); }
+.career-applied { display: grid; gap: 1rem; justify-items: start; padding: 1.5rem; border-radius: 10px; background: var(--dusk); box-shadow: inset 0 0 0 1px var(--line); max-width: 46rem; }
+.career-applied-text { font: 600 1.5rem/1.25 var(--display); }
+.career-over { display: grid; gap: 1rem; justify-items: start; max-width: 46rem; }
 
 /* Rulebook ------------------------------------------------------------------ */
 
@@ -351,6 +392,8 @@ button:disabled { cursor: default; }
   .setup-square:nth-child(n) { background: none; }
   .setup-square:nth-child(odd) { background: #6fb85c; }
   .choices-pace { grid-template-columns: 1fr; }
+  .choices-mode { grid-template-columns: 1fr; }
+  .upgrade-options { grid-template-columns: 1fr; }
   .game { padding: 0.5rem 0.6rem 1.5rem; }
   .scoreboard { grid-template-columns: 1fr auto; row-gap: 0.3rem; }
   .scoreline { grid-column: 1 / -1; grid-row: 2; justify-content: space-between; }

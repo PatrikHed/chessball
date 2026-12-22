@@ -13,13 +13,16 @@ import {
   WIDTH
 } from "./Board.ts"
 import type { Match } from "./Match.ts"
-import { anchorOf, type Kind, type Piece } from "./Piece.ts"
+import { anchorOf, hasAbility, type Kind, type Piece } from "./Piece.ts"
 import {
   ballTile,
   bestShot,
   cameOff,
+  canClear,
   canPlay,
+  canRally,
   canRun,
+  canTackle,
   carrierOf,
   type Grid,
   gridOf,
@@ -27,12 +30,13 @@ import {
   holdsBall,
   isDown,
   kicksFor,
+  longPassTargetsFor,
   movesFor,
   outcomesOf,
   pieceById,
   shotLinesFor,
   Step,
-  tackleTarget
+  tackleTargets
 } from "./Rules.ts"
 
 /** How well the computer plays. */
@@ -254,8 +258,23 @@ export const ordersFor = (match: Match): ReadonlyArray<Step> => {
     const runs: ReadonlyArray<Step> = !canRun(match, piece)
       ? []
       : movesFor(match, grid, piece).map((to) => Step.Move({ id, to }))
-    if (!canPlay(match, piece)) return runs
+    const rally: ReadonlyArray<Step> = canRally(match, piece)
+      ? [Step.Rally({ id })]
+      : []
+    if (!canPlay(match, piece)) return [...runs, ...rally]
+    const tackles: ReadonlyArray<Step> = !canTackle(match, piece)
+      ? []
+      : tackleTargets(match, piece).map((target) =>
+        Step.Tackle({ id, on: target.id })
+      )
     if (piece === carrier) {
+      const clears: ReadonlyArray<Step> = canClear(match, piece)
+        ? hasAbility(piece, "LongPasser")
+          ? longPassTargetsFor(match, piece).map((to) =>
+            Step.Clear({ id, to })
+          )
+          : [Step.Clear({ id, to: null })]
+        : []
       return [
         ...runs,
         ...kicksFor(match, grid, piece).map(({ tile }) =>
@@ -263,12 +282,13 @@ export const ordersFor = (match: Match): ReadonlyArray<Step> => {
         ),
         ...shotLinesFor(grid, piece).map(({ target }) =>
           Step.Shoot({ id, target })
-        )
+        ),
+        ...clears,
+        ...tackles,
+        ...rally
       ]
     }
-    return match.tackled || tackleTarget(match, piece) === undefined
-      ? runs
-      : [...runs, Step.Tackle({ id })]
+    return [...runs, ...tackles, ...rally]
   })
 }
 
@@ -320,15 +340,24 @@ const isOnBall = (before: Match, after: Match, step: Step): boolean => {
   const piece = pieceById(after, step.id)
   return piece !== undefined &&
     (holdsBall(after, piece) ||
-      (!after.tackled && canPlay(after, piece) && tackleTarget(after, piece) !== undefined))
+      (!after.tackled && canPlay(after, piece) &&
+        tackleTargets(after, piece).length > 0))
 }
 
 /** Two orders that lead to the same board in either order are one line. */
 const boardKey = ({ ball, pieces }: Match): string => {
   let key = ball._tag === "Held" ? ball.by : `${ball.tile.x},${ball.tile.y}`
-  for (const { played, ran, tile } of pieces) {
+  for (const piece of pieces) {
+    const { tile } = piece
     key += String.fromCharCode(
-      48 + (tile.y * WIDTH + tile.x) * 4 + (ran ? 1 : 0) + (played ? 2 : 0)
+      48 + (tile.y * WIDTH + tile.x) * 128 +
+        (piece.ran ? 1 : 0) +
+        (piece.played ? 2 : 0) +
+        (piece.ranAgain ? 4 : 0) +
+        (piece.playedAgain ? 8 : 0) +
+        (piece.dodgeUsed ? 16 : 0) +
+        (piece.tackledExtra ? 32 : 0) +
+        (piece.captainUsed ? 64 : 0)
     )
   }
   return key

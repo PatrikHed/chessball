@@ -1,23 +1,26 @@
 import type { Tile } from "../domain/Board.ts"
 import type { Match } from "../domain/Match.ts"
-import type { Piece } from "../domain/Piece.ts"
+import { hasAbility, type Piece } from "../domain/Piece.ts"
 import {
+  canClear,
   canPlay,
   canRun,
+  canTackle,
   chanceOf,
   gridOf,
   holdsBall,
   kicksFor,
+  longPassTargetsFor,
   movesFor,
   shotLinesFor,
   Step,
-  tackleTarget
+  tackleTargets
 } from "../domain/Rules.ts"
 
 /** What an empty square means for a piece on the ball: run there, or pass there. */
 export type Aim = "Run" | "Pass"
 
-export type TargetKind = "run" | "pass" | "shoot" | "tackle"
+export type TargetKind = "run" | "pass" | "shoot" | "tackle" | "clear"
 
 export interface Target {
   readonly kind: TargetKind
@@ -68,16 +71,23 @@ export const targetsFor = (match: Match, piece: Piece, aim: Aim): Targets => {
     for (const { target } of shotLinesFor(grid, piece)) {
       add("shoot", target, Step.Shoot({ id, target }))
     }
+    if (canClear(match, piece) && hasAbility(piece, "LongPasser")) {
+      for (const to of longPassTargetsFor(match, piece)) {
+        add("clear", to, Step.Clear({ id, to }))
+      }
+    }
   }
-  const carrier = tackleTarget(match, piece)
-  if (carrier !== undefined && !match.tackled) {
-    add("tackle", carrier.tile, Step.Tackle({ id }), true)
+  if (canTackle(match, piece)) {
+    for (const target of tackleTargets(match, piece)) {
+      add("tackle", target.tile, Step.Tackle({ id, on: target.id }), true)
+    }
   }
   return targets
 }
 
 /** Whether a piece still has anything to do this turn. */
 export const hasOrders = (match: Match, piece: Piece): boolean =>
-  canRun(match, piece)
+  canClear(match, piece) ||
+  (canRun(match, piece)
     ? targetsFor(match, piece, "Run").size > 0
-    : targetsFor(match, piece, "Pass").size > 0
+    : targetsFor(match, piece, "Pass").size > 0)

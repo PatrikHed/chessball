@@ -1,5 +1,5 @@
 import { sameTile, type Side, type Tile } from "../domain/Board.ts"
-import { newMatch } from "../domain/Match.ts"
+import { newMatch, ORDERS_PER_TURN } from "../domain/Match.ts"
 import type { Piece } from "../domain/Piece.ts"
 import { holdsBall, pieceById, playSeeded, type Step } from "../domain/Rules.ts"
 import { describe } from "./commentary.ts"
@@ -12,8 +12,17 @@ const LOG_LENGTH = 40
 export const startGame = (options: {
   readonly seed: number
   readonly pace: Pace
+  readonly squad?: ReadonlyArray<Piece>
+  readonly orders?: number
+  readonly substitution?: boolean
 }): GameModel => ({
-  match: newMatch(options),
+  match: newMatch({
+    seed: options.seed,
+    pace: options.pace,
+    ivoryOrders: ORDERS_PER_TURN + (options.orders ?? 0),
+    ivorySubstitutions: options.substitution === true ? 1 : 0,
+    ...(options.squad === undefined ? {} : { ivory: options.squad })
+  }),
   selected: null,
   cursor: null,
   aim: "Run",
@@ -21,7 +30,9 @@ export const startGame = (options: {
   log: [],
   headline: null,
   showDanger: false,
-  showRules: false
+  showRules: false,
+  substituting: false,
+  substituteFirst: null
 })
 
 /** Whether the side to move is played by the computer. */
@@ -86,7 +97,13 @@ export const advance = (model: GameModel, step: Step): GameModel => {
     past: sameTurn && !rolled ? [...model.past, before] : [],
     log: [...said.toReversed(), ...model.log].slice(0, LOG_LENGTH),
     headline: said.findLast(({ tone }) => tone !== "plain") ??
-      (events.some(({ _tag }) => _tag === "StartedTurn") ? model.headline : null)
+      (events.some(({ _tag }) => _tag === "StartedTurn") ? model.headline : null),
+    substituting: sameTurn && step._tag !== "Swap"
+      ? model.substituting
+      : false,
+    substituteFirst: sameTurn && step._tag !== "Swap"
+      ? model.substituteFirst
+      : null
   }
 }
 
@@ -98,7 +115,9 @@ export const undo = (model: GameModel): GameModel => {
     past: model.past.slice(0, -1),
     selected: null,
     aim: "Run",
-    headline: null
+    headline: null,
+    substituting: false,
+    substituteFirst: null
   }
 }
 

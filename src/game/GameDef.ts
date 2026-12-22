@@ -3,6 +3,7 @@ import { Html } from "@effect/ui/html"
 import { Schema } from "effect"
 import { Side, Tile } from "../domain/Board.ts"
 import { Match, Pace } from "../domain/Match.ts"
+import { Piece } from "../domain/Piece.ts"
 import { Level } from "../domain/Rival.ts"
 import { Step } from "../domain/Rules.ts"
 
@@ -10,10 +11,19 @@ import { Step } from "../domain/Rules.ts"
 export const Opponent = Schema.Literals([...Level.literals, "Friend"])
 export type Opponent = typeof Opponent.Type
 
+export const CareerProps = Schema.Struct({
+  round: Schema.Number,
+  rounds: Schema.Number,
+  squad: Schema.Array(Piece),
+  orders: Schema.Number,
+  substitution: Schema.Boolean
+})
+
 export const GameProps = Schema.Struct({
   opponent: Opponent,
   pace: Pace,
-  seed: Schema.Number
+  seed: Schema.Number,
+  career: Schema.optionalKey(CareerProps)
 })
 
 const LogEntry = Schema.Struct({
@@ -37,7 +47,9 @@ export const GameModel = Schema.Struct({
   /** The latest roll, shown over the pitch until the next order. */
   headline: Schema.NullOr(LogEntry),
   showDanger: Schema.Boolean,
-  showRules: Schema.Boolean
+  showRules: Schema.Boolean,
+  substituting: Schema.Boolean,
+  substituteFirst: Schema.NullOr(Schema.String)
 })
 export type GameModel = typeof GameModel.Type
 
@@ -56,6 +68,9 @@ export const GameMessage = UiSchema.TaggedEnum({
   RequestedUndo: {},
   RequestedEndTurn: {},
   RequestedRestart: {},
+  RequestedSubstitute: {},
+  RequestedRally: { id: Schema.String },
+  RequestedClear: { id: Schema.String },
   ToggledDanger: {},
   OpenedRules: {},
   ClosedRules: {},
@@ -64,7 +79,10 @@ export const GameMessage = UiSchema.TaggedEnum({
   CompletedFocusPitch: {}
 })
 
-export const GameEvents = UiSchema.TaggedEnum({ Left: {} })
+export const GameEvents = UiSchema.TaggedEnum({
+  Left: {},
+  CareerFinished: { won: Schema.Boolean }
+})
 
 export const GameDef = Html.component({
   name: "Game",

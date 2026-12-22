@@ -533,7 +533,10 @@ export const Step = UiSchema.TaggedEnum({
   Tackle: { id: Schema.String, on: Schema.String },
   /** Substitution: swap two of your pieces once a match. */
   Swap: { first: Schema.String, second: Schema.String },
-  /** Captain's armband: let pieces within two squares run again. */
+  /**
+   * Captain's armband: let pieces within two squares run again, and give back
+   * the orders their runs cost.
+   */
   Rally: { id: Schema.String },
   /** Keeper clearance: random without `to`, aimed with Long passer. */
   Clear: { id: Schema.String, to: Schema.NullOr(Tile) },
@@ -956,16 +959,16 @@ export const play = (match: Match, step: Step, dice: Dice): Played => {
       const piece = actor(match, step.id, canRally)
       events.push(MatchEvent.Rallied({ by: piece.id }))
       const rallying = patch(match, piece.id, { captainUsed: true })
-      return done({
-        ...rallying,
-        orders: rallying.orders - 1,
-        pieces: rallying.pieces.map((other) =>
-          other.side === piece.side && !isDown(match, other) &&
-            distance(other.tile, piece.tile) <= 2
-            ? { ...other, ran: false, ranAgain: false }
-            : other
-        )
+      let refund = 0
+      const pieces = rallying.pieces.map((other) => {
+        if (
+          other.side !== piece.side || isDown(match, other) ||
+          distance(other.tile, piece.tile) > 2
+        ) return other
+        refund += runsUsed(other)
+        return { ...other, ran: false, ranAgain: false }
       })
+      return done({ ...rallying, orders: rallying.orders - 1 + refund, pieces })
     }
 
     case "EndTurn":

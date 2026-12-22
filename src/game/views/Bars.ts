@@ -158,7 +158,7 @@ export const controls = GameDef.fragment((h, model: GameModel) => {
     captain !== undefined
       ? h.button.attrs({
         type: "button",
-        title: "Pieces within two squares can run again this turn"
+        title: "For one order, pieces within two squares can run again and the orders their runs cost come back"
       }).class("button button-quiet")
         .disabled(rival || !playing || !canRally(match, captain))
         .on("click", GameMessage.RequestedRally({ id: captain.id }))

@@ -818,7 +818,34 @@ describe("career abilities", () => {
     const rallied = play(moved, Step.Rally({ id: "captain" }), never).match
     expect(canRun(rallied, pieceById(rallied, "rook")!)).toBe(true)
     expect(pieceById(rallied, "captain")?.captainUsed).toBe(true)
-    expect(rallied.orders).toBe(moved.orders - 1)
+    // The rally costs an order, and the rook's run comes back.
+    expect(rallied.orders).toBe(moved.orders - 1 + 1)
+  })
+
+  test("a rally refunds every run it replenishes, and nothing else", () => {
+    const base = board([
+      ["captain", "Ivory", "Queen", at(5, 4)],
+      ["double", "Ivory", "Rook", at(5, 5)],
+      ["passer", "Ivory", "Queen", at(4, 4)],
+      ["far", "Ivory", "Rook", at(10, 8)]
+    ], at(0, 0))
+    const spent: Match = {
+      ...base,
+      orders: 1,
+      pieces: base.pieces.map((piece) => ({
+        ...piece,
+        abilities: piece.id === "captain" ? ["Captain"] : piece.abilities,
+        ran: piece.id !== "passer",
+        ranAgain: piece.id === "double",
+        played: piece.id === "passer"
+      }))
+    }
+    const rallied = play(spent, Step.Rally({ id: "captain" }), never).match
+    // One for the captain's own run and two for the double runner.
+    expect(rallied.orders).toBe(spent.orders - 1 + 3)
+    expect(pieceById(rallied, "double")).toMatchObject({ ran: false, ranAgain: false })
+    expect(pieceById(rallied, "passer")?.played).toBe(true)
+    expect(pieceById(rallied, "far")?.ran).toBe(true)
   })
 
   test("a substitution swaps two pieces once a match", () => {

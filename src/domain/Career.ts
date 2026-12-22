@@ -122,7 +122,7 @@ export const abilityTexts: Record<Ability, string> = {
     "The King saves with a higher floor and guards one square further.",
   Tireless: "It can make one extra tackle each turn.",
   Captain:
-    "Once each turn, pieces within two squares of it can move again.",
+    "Once each turn, pieces within two squares of it can move again, and the orders their runs cost come back.",
   LongPasser:
     "Its clear becomes an aimed long pass to a square within two squares of the halfway line."
 }
@@ -465,7 +465,7 @@ export const upgradeText = (upgrade: Upgrade): string => {
     case "Tireless":
       return "Choose a piece. It can make one extra tackle each turn."
     case "Captain":
-      return "Choose a piece. Once each turn, pieces within two squares can move again."
+      return "Choose a piece. Once each turn, pieces within two squares can move again, and the orders their runs cost come back."
     case "PromotionPath":
       return "Choose a Pawn. It starts closer to the far line."
     case "LongPasser":

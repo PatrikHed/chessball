@@ -1,7 +1,8 @@
 import { expect, test } from "bun:test"
-import { Ball, type Match, newMatch } from "../src/domain/Match.ts"
+import { CAREER_ROUNDS, opponentSetup } from "../src/domain/Career.ts"
+import { Ball, type Match, newMatch, ORDERS_PER_TURN } from "../src/domain/Match.ts"
 import { chooseOrder, Level } from "../src/domain/Rival.ts"
-import { playSeeded, Step } from "../src/domain/Rules.ts"
+import { carrierOf, playSeeded, Step } from "../src/domain/Rules.ts"
 
 const steady = () => 0.5
 
@@ -70,3 +71,52 @@ test("finds the pass to a teammate who has the shot", () => {
   expect(played).toContain("Pass")
   expect(played).toContain("Shoot")
 })
+
+test("plays a whole match with upgraded squads and legal orders only", () => {
+  const career = { seed: 1, pace: "Blitz", round: CAREER_ROUNDS - 1 } as const
+  const ivory = opponentSetup(career, "Ivory")
+  const ebony = opponentSetup({ ...career, seed: 2 })
+  let match = newMatch({
+    seed: 1,
+    pace: "Blitz",
+    ivory: ivory.squad,
+    ebony: ebony.squad,
+    ivoryOrders: ORDERS_PER_TURN + ivory.orders,
+    ebonyOrders: ORDERS_PER_TURN + ebony.orders
+  })
+  const pieces = match.pieces.length
+  for (let steps = 0; match.status._tag !== "FullTime"; steps++) {
+    if (steps > 700) throw new Error("never finishes")
+    const step = match.status._tag === "Playing"
+      ? chooseOrder(match, "Professional", steady)
+      : match.status._tag === "Penalties"
+      ? Step.Penalty({ shot: null, save: null })
+      : Step.Resume()
+    // An illegal step throws.
+    match = playSeeded(match, step).match
+    expect(new Set(match.pieces.map(({ tile }) => `${tile.x},${tile.y}`)).size).toBe(pieces)
+  }
+}, 30_000)
+
+test("wins the ball off a Dribbler who stands on it", () => {
+  for (const level of ["Professional", "Grandmaster"] as const) {
+    let match = newMatch({ seed: 303, pace: "Rapid" })
+    match = {
+      ...match,
+      pieces: match.pieces.map((piece) =>
+        piece.id === "Ivory/striker"
+          ? { ...piece, abilities: ["Dribbler"] }
+          : piece
+      )
+    }
+    // Ivory only ever ends its turn. One tackle uses up the dodge, and the
+    // next one wins the ball.
+    while (carrierOf(match)?.side === "Ivory" && match.turn < 6) {
+      match = playSeeded(
+        match,
+        match.side === "Ivory" ? Step.EndTurn() : chooseOrder(match, level, steady)
+      ).match
+    }
+    expect(carrierOf(match)?.side).toBe("Ebony")
+  }
+}, 30_000)

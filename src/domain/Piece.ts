@@ -221,12 +221,38 @@ export const extendPattern = (pattern: Pattern, bonus: number): Pattern => {
 const kindsOf = (form: Form): ReadonlyArray<Kind> =>
   form.kinds.length > 0 ? form.kinds : ["Pawn"]
 
-export const movePatternsFor = (form: Form): ReadonlyArray<Pattern> =>
-  kindsOf(form).flatMap((kind) =>
-    profiles[kind].move.map((pattern) =>
-      extendPattern(pattern, form.ranges.move)
+/**
+ * Remembers what a set of kinds can do at each range. The rival asks for the
+ * same few patterns thousands of times per order, and pieces keep their `kinds`
+ * array for as long as they keep their kinds.
+ */
+const rememberedByKinds = <A>(
+  range: keyof Ranges,
+  work: (kinds: ReadonlyArray<Kind>, range: number) => A
+): ((form: Form) => A) => {
+  const known = new WeakMap<ReadonlyArray<Kind>, Map<number, A>>()
+  return (form) => {
+    let byRange = known.get(form.kinds)
+    if (byRange === undefined) {
+      byRange = new Map()
+      known.set(form.kinds, byRange)
+    }
+    let found = byRange.get(form.ranges[range])
+    if (found === undefined) {
+      found = work(kindsOf(form), form.ranges[range])
+      byRange.set(form.ranges[range], found)
+    }
+    return found
+  }
+}
+
+export const movePatternsFor = rememberedByKinds(
+  "move",
+  (kinds, range): ReadonlyArray<Pattern> =>
+    kinds.flatMap((kind) =>
+      profiles[kind].move.map((pattern) => extendPattern(pattern, range))
     )
-  )
+)
 
 /**
  * The patterns a piece passes along: the squares it can walk to and the eight
@@ -237,31 +263,36 @@ export const passPatternsOf = (kind: Kind): ReadonlyArray<Pattern> =>
     ? [...profiles.Queen.move, AROUND]
     : [...profiles[kind].move, AROUND]
 
-export const passPatternsFor = (form: Form): ReadonlyArray<Pattern> =>
-  kindsOf(form).flatMap((kind) =>
-    passPatternsOf(kind).map((pattern) =>
-      extendPattern(pattern, form.ranges.pass)
+export const passPatternsFor = rememberedByKinds(
+  "pass",
+  (kinds, range): ReadonlyArray<Pattern> =>
+    kinds.flatMap((kind) =>
+      passPatternsOf(kind).map((pattern) => extendPattern(pattern, range))
     )
-  )
+)
 
-export const kickPatternsFor = (form: Form): ReadonlyArray<Pattern> =>
-  kindsOf(form).map((kind) =>
-    extendPattern(profiles[kind].kick, form.ranges.shot)
-  )
+export const kickPatternsFor = rememberedByKinds(
+  "shot",
+  (kinds, range): ReadonlyArray<Pattern> =>
+    kinds.map((kind) => extendPattern(profiles[kind].kick, range))
+)
 
 /**
  * Offsets a piece guards, in its own forward frame. Extra tackle range
  * stretches each guard along its direction.
  */
-export const guardOffsetsFor = (form: Form): ReadonlyArray<Offset> =>
-  kindsOf(form).flatMap((kind) =>
-    profiles[kind].guard.flatMap(([dx, dy]) =>
-      Array.from({ length: form.ranges.tackle + 1 }, (_, step): Offset => [
-        dx * (step + 1),
-        dy * (step + 1)
-      ])
+export const guardOffsetsFor = rememberedByKinds(
+  "tackle",
+  (kinds, range): ReadonlyArray<Offset> =>
+    kinds.flatMap((kind) =>
+      profiles[kind].guard.flatMap(([dx, dy]) =>
+        Array.from({ length: range + 1 }, (_, step): Offset => [
+          dx * (step + 1),
+          dy * (step + 1)
+        ])
+      )
     )
-  )
+)
 
 interface Recruit {
   readonly id: string

@@ -123,10 +123,18 @@ export const guardedBy = (piece: Piece): ReadonlyArray<Tile> => {
   return out
 }
 
-export const guards = (piece: Piece, tile: Tile): boolean => {
-  const dx = (tile.x - piece.tile.x) * forward(piece.side)
-  const dy = tile.y - piece.tile.y
-  return guardOffsetsFor(piece).some(([x, y]) => x === dx && y === dy)
+/** Whether a piece guards a square from where it stands, or would from `from`. */
+export const guards = (
+  piece: Piece,
+  tile: Tile,
+  from: Tile = piece.tile
+): boolean => {
+  const dx = (tile.x - from.x) * forward(piece.side)
+  const dy = tile.y - from.y
+  for (const offset of guardOffsetsFor(piece)) {
+    if (offset[0] === dx && offset[1] === dy) return true
+  }
+  return false
 }
 
 interface Reach {
@@ -167,8 +175,10 @@ const reach = (
     return out
   }
   const range = Math.max(1, pattern.range - shorter)
+  const ahead = forward(piece.side)
   for (const direction of pattern.directions) {
-    const [dx, dy] = mirrored(piece.side, direction)
+    const dx = direction[0] * ahead
+    const dy = direction[1]
     const path: Array<Tile> = []
     for (let step = 1; step <= range; step++) {
       const tile = { x: fromX + dx * step, y: fromY + dy * step }
@@ -393,14 +403,12 @@ export const shotLinesFor = (
   const column = goalColumn(piece.side)
   const { x: fromX, y: fromY } = piece.tile
   const lines: Array<ShotLine> = []
-  const seen = new Set<string>()
   const add = (line: ShotLine) => {
-    const key = `${line.target.x},${line.target.y}:${
-      line.path.map(({ x, y }) => `${x},${y}`).join(";")
-    }`
-    if (seen.has(key)) return
-    seen.add(key)
-    lines.push(line)
+    // Two lines to one square cross the same squares, unless one is a leap.
+    const known = lines.some(({ path, target }) =>
+      sameTile(target, line.target) && path.length === line.path.length
+    )
+    if (!known) lines.push(line)
   }
   for (const pattern of kickPatternsFor(piece)) {
     if (pattern._tag === "Leap") {
@@ -501,13 +509,14 @@ export const shotOdds = (
     return { onTarget, save: 0, keeper: undefined }
   }
   const mouth = { x: lastColumn(shooter.side), y: line.target.y }
-  const offset = Math.min(
-    ...[...line.path, mouth]
-      .filter((tile) => !sameTile(tile, shooter.tile))
-      .map((tile) => distance(tile, keeper.tile)),
-    // A shot from on the line itself leaves the target as the only square.
-    distance(line.target, keeper.tile)
-  )
+  // A shot from on the line itself leaves the target as the only square.
+  let offset = distance(line.target, keeper.tile)
+  if (!sameTile(mouth, shooter.tile)) {
+    offset = Math.min(offset, distance(mouth, keeper.tile))
+  }
+  for (const tile of line.path) {
+    offset = Math.min(offset, distance(tile, keeper.tile))
+  }
   const base = SAVE_BY_OFFSET[offset]
   const floor = hasAbility(keeper, "KeeperReach") ? 20 : 5
   return {

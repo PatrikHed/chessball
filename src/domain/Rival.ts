@@ -19,6 +19,7 @@ import {
   bestShot,
   cameOff,
   canClear,
+  canDodge,
   canPlay,
   canRally,
   canRun,
@@ -73,14 +74,18 @@ const threat = (match: Match, grid: Grid, piece: Piece): number => {
   return best / 100
 }
 
-/** Whether anyone can get to the carrier next turn. A tackle always wins the ball. */
+/**
+ * Whether anyone can win the ball off the carrier next turn. A tackle always
+ * does, unless the carrier dodges it. Then only a Tireless piece can try again.
+ */
 const canBeTackled = (match: Match, grid: Grid, carrier: Piece): boolean =>
   match.pieces.some((piece) =>
     piece.side !== carrier.side && match.turn + 1 >= piece.downUntil &&
+    (!canDodge(carrier) || hasAbility(piece, "Tireless")) &&
     distance(piece.tile, carrier.tile) <= 6 &&
     (guards(piece, carrier.tile) ||
       movesFor(match, grid, piece).some((tile) =>
-        guards({ ...piece, tile }, carrier.tile)
+        guards(piece, carrier.tile, tile)
       ))
   )
 
@@ -166,7 +171,8 @@ const weights = {
   shape: 0.15,
   unmarked: 0.6,
   press: 6,
-  cover: 0.8
+  cover: 0.8,
+  dodge: 4
 }
 
 /**
@@ -174,6 +180,12 @@ const weights = {
  * a good press from making it look clever to give the ball away.
  */
 const LOOSE_PRESS = 2.5
+
+/**
+ * The most crowding that counts. Past this, surrounding the carrier would be
+ * worth more than taking the ball off it, and the tackle would never come.
+ */
+const FULL_PRESS = 4
 
 /** What having the ball is worth, `upfield` from 0 (own line) to 1. */
 const possession = (upfield: number): number =>
@@ -244,9 +256,16 @@ export const valueOf = (match: Match, me: Side): number => {
     )
     if (!marked) open += 0.5 + progress(them, kick.tile.x)
   }
-  return value - attack(match, grid, carrier) -
+  // A Dribbler dodges once a match, so a tackle that only uses that up is still
+  // progress. Without this nobody tries, and it can sit on the ball for good.
+  // Garrincha gets the dodge back every turn, so there is nothing to use up.
+  const dodge = canDodge(carrier) && !hasAbility(carrier, "Garrincha")
+    ? weights.dodge
+    : 0
+  return value - dodge - attack(match, grid, carrier) -
     weights.unmarked * open + weights.cover * cover(match, me, ball) +
-    weights.press * (closing(match, me, ball) - LOOSE_PRESS)
+    weights.press *
+      (Math.min(FULL_PRESS, closing(match, me, ball)) - LOOSE_PRESS)
 }
 
 /** Every order open to the side to move. */

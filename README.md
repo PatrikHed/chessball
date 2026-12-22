@@ -60,6 +60,7 @@ The same rules, with a chart for every piece, are under "How to play" in the gam
 | D | Show where the other side can tackle |
 | U | Undo, until dice are rolled |
 | E | End the turn |
+| M | Turn sound on or off |
 | Esc | Let go of the piece |
 | ? | How to play |
 
@@ -73,7 +74,8 @@ The same rules, with a chart for every piece, are under "How to play" in the gam
 | `scripts/simulate.ts` | Plays the computer against itself, for balancing |
 
 The dice are part of the match state, so the rules are pure functions and a seed
-replays the same match. The odds on screen come from the rules themselves: a
+replays the same match. `src/game/sounds.ts` decides which sounds an order makes and
+`src/game/synth.ts` makes them with Web Audio, so there are no sound files. The odds on screen come from the rules themselves: a
 forecast plays out every way the dice can fall.
 
 ```sh

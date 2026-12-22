@@ -25,6 +25,7 @@ export const GameProps = Schema.Struct({
   opponent: Opponent,
   pace: Pace,
   seed: Schema.Number,
+  muted: Schema.Boolean,
   career: Schema.optionalKey(CareerProps)
 })
 
@@ -135,6 +136,7 @@ export const GameMessage = UiSchema.TaggedEnum({
   RequestedRally: { id: Schema.String },
   RequestedClear: { id: Schema.String },
   ToggledDanger: {},
+  ToggledSound: {},
   OpenedRules: {},
   ClosedRules: {},
   ClickedLeave: {},
@@ -144,7 +146,9 @@ export const GameMessage = UiSchema.TaggedEnum({
 
 export const GameEvents = UiSchema.TaggedEnum({
   Left: {},
-  CareerFinished: { won: Schema.Boolean }
+  CareerFinished: { won: Schema.Boolean },
+  /** Whoever mounts the match remembers the choice and passes it as `muted`. */
+  ToggledSound: {}
 })
 
 export const GameDef = Html.component({

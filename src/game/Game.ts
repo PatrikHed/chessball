@@ -12,6 +12,7 @@ import {
   PitchRef
 } from "./GameDef.ts"
 import { ChooseRivalOrder, RivalPlayer } from "./RivalPlayer.ts"
+import { type Cue, cuesFor, PlaySounds, StopSounds } from "./sounds.ts"
 import {
   advance,
   isRivalTurn,
@@ -59,10 +60,31 @@ const askRival = GameDef.update(($) => {
     : $.model
 })
 
-const playing = (step: Step) =>
+const sound = (cues: ReadonlyArray<Cue>) =>
   GameDef.update(($) =>
-    $.combine(($) => $.set(advance($.model, step)), askRival)
+    $.props.muted || cues.length === 0
+      ? $.model
+      : $.run(PlaySounds.make({ cues }))
   )
+
+const selectSound = sound([{ sound: "Select", at: 0 }])
+const kickOffCues: ReadonlyArray<Cue> = [{ sound: "Whistle", at: 0 }]
+
+const playing = (step: Step) =>
+  GameDef.update(($) => {
+    const { events, model } = advance($.model, step)
+    return $.combine(
+      ($) => $.set(model),
+      sound(cuesFor({
+        step,
+        events,
+        action: model.action,
+        match: model.match,
+        opponent: $.props.opponent
+      })),
+      askRival
+    )
+  })
 
 /**
  * The player's choice of a square, from a click, a tap or Enter. It plays what
@@ -106,17 +128,21 @@ const chooseTile = GameDef.update("ClickedTile", ($, { tile }) => {
   const piece = pieceAt($.model, tile)
   const ready = piece !== undefined && piece.id !== selected &&
     readyPieces($.model).some(({ id }) => id === piece.id)
-  return $.evolve({
-    cursor: tile,
-    selected: ready ? piece.id : null,
-    aim: "Run"
-  })
+  return $.combine(
+    ($) =>
+      $.evolve({
+        cursor: tile,
+        selected: ready ? piece.id : null,
+        aim: "Run"
+      }),
+    ready ? selectSound : ($) => $.model
+  )
 })
 
 /** The game without its rival, so that a test can provide a scripted one. */
 export const GameNoDeps = GameDef.make({
-  init: ($) =>
-    $.set(startGame({
+  init: ($) => {
+    const start = $.set(startGame({
       pace: $.props.pace,
       seed: $.props.seed,
       ...($.props.career === undefined
@@ -128,7 +154,9 @@ export const GameNoDeps = GameDef.make({
           opponentSquad: $.props.career.opponentSquad,
           opponentOrders: $.props.career.opponentOrders
         })
-    })).run(focusPitch),
+    })).run(focusPitch)
+    return $.props.muted ? start : start.run(PlaySounds.make({ cues: kickOffCues }))
+  },
 
   update: {
     HoveredTile: ($, { tile }) => $.evolve({ cursor: tile }),
@@ -160,8 +188,10 @@ export const GameNoDeps = GameDef.make({
       const next = ready[(current + 1) % ready.length]
       return next === undefined
         ? $.model
-        : $.evolve({ selected: next.id, cursor: next.tile, aim: "Run" })
-          .run(focusPitch)
+        : $.combine(
+          ($) => $.evolve({ selected: next.id, cursor: next.tile, aim: "Run" }),
+          selectSound
+        ).run(focusPitch)
     },
     PickedAim: ($, { aim }) => $.evolve({ aim }),
     PickedPenaltyDirection: ($, { direction }) => {
@@ -186,7 +216,10 @@ export const GameNoDeps = GameDef.make({
           : "Run"
       })
     },
-    RequestedUndo: ($) => undo($.model),
+    RequestedUndo: ($) =>
+      $.model.past.length === 0
+        ? $.model
+        : $.combine(($) => $.set(undo($.model)), selectSound),
     RequestedEndTurn: ($) =>
       $.model.match.status._tag !== "Playing" ||
         isRivalTurn($.model, $.props.opponent)
@@ -234,8 +267,10 @@ export const GameNoDeps = GameDef.make({
             }))
           }
           // The dice have moved on since the last match began, so this is a new one.
-          return $.set(startGame({ pace: match.pace, seed: match.seed }))
-            .run(focusPitch)
+          return $.combine(
+            ($) => $.set(startGame({ pace: match.pace, seed: match.seed })),
+            sound(kickOffCues)
+          ).run(focusPitch)
         case "Penalties":
           return $.model
         default:
@@ -243,6 +278,12 @@ export const GameNoDeps = GameDef.make({
       }
     },
     ToggledDanger: ($) => $.evolve({ showDanger: (shown) => !shown }),
+    ToggledSound: ($) =>
+      $.emit(GameEvents.ToggledSound()).run(
+        $.props.muted
+          ? PlaySounds.make({ cues: [{ sound: "Select", at: 0 }] })
+          : StopSounds.make()
+      ),
     OpenedRules: ($) => $.evolve({ showRules: true }),
     ClosedRules: ($) => $.evolve({ showRules: false }),
     ClickedLeave: ($) => $.emit(GameEvents.Left()),
@@ -258,6 +299,7 @@ export const GameNoDeps = GameDef.make({
       { key: "d", message: GameMessage.ToggledDanger() },
       { key: "u", message: GameMessage.RequestedUndo() },
       { key: "e", message: GameMessage.RequestedEndTurn() },
+      { key: "m", message: GameMessage.ToggledSound() },
       { key: "?", message: GameMessage.OpenedRules() }
     ])
   ],

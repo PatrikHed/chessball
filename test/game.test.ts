@@ -1,20 +1,24 @@
+import { Component } from "@effect/ui"
 import { HtmlCommand } from "@effect/ui/html"
 import { Story } from "@effect/ui/testing"
 import { expect, test } from "bun:test"
 import { Effect, type Scope } from "effect"
-import { carrierOf, pieceById, Step } from "../src/domain/Rules.ts"
+import { Status } from "../src/domain/Match.ts"
+import { carrierOf, MatchEvent, pieceById, Step } from "../src/domain/Rules.ts"
 import { lineUp, type Piece } from "../src/domain/Piece.ts"
 import { GameNoDeps } from "../src/game/Game.ts"
-import { GameMessage, type Opponent } from "../src/game/GameDef.ts"
+import { GameEvents, GameMessage, type Opponent } from "../src/game/GameDef.ts"
 import { selectedPiece } from "../src/game/state.ts"
 import { targetsFor } from "../src/game/targets.ts"
 import { ChooseRivalOrder } from "../src/game/RivalPlayer.ts"
+import { type Cue, cuesFor, PlaySounds, StopSounds } from "../src/game/sounds.ts"
+import { advance, startGame } from "../src/game/state.ts"
 
 const click = (x: number, y: number) => GameMessage.ClickedTile({ tile: { x, y } })
 const hover = (x: number, y: number) => GameMessage.HoveredTile({ tile: { x, y } })
 
 const begin = (opponent: Opponent) =>
-  Story.make(GameNoDeps, { opponent, pace: "Rapid", seed: 5 }).pipe(
+  Story.make(GameNoDeps, { opponent, pace: "Rapid", seed: 5, muted: true }).pipe(
     // The pitch takes the keyboard as the match starts.
     Effect.map((story) =>
       story.resolve(HtmlCommand.Focus, { found: true })
@@ -100,6 +104,7 @@ test("a career match carries extra orders and lets a substitution swap two piece
       opponent: "Friend",
       pace: "Rapid",
       seed: 5,
+      muted: true,
       career: {
         round: 0,
         rounds: 5,
@@ -155,6 +160,7 @@ const careerStory = (
     opponent: "Friend",
     pace: "Rapid",
     seed: 5,
+    muted: true,
     career: {
       round: 0,
       rounds: 5,
@@ -222,3 +228,82 @@ test("a level match reaches penalties and a chosen direction takes a kick", () =
     })
     expect(story.model.match.side).toBe("Ebony")
   })))
+
+const heard = (cues: ReadonlyArray<Cue>) => cues.map(({ sound }) => sound)
+
+test("orders are heard unless the sound is off", () =>
+  run(Effect.gen(function*() {
+    const story = yield* Story.make(GameNoDeps, {
+      opponent: "Friend",
+      pace: "Rapid",
+      seed: 5,
+      muted: false
+    })
+    const expectSounds = (cues: ReadonlyArray<Cue>) =>
+      story.expectExact(PlaySounds.make({ cues }))
+        .resolve(PlaySounds, Component.noop)
+    story.resolve(HtmlCommand.Focus, { found: true })
+    expectSounds([{ sound: "Whistle", at: 0 }])
+    story.send(click(7, 5))
+    expectSounds([{ sound: "Select", at: 0 }])
+    story.send(click(7, 6))
+    expectSounds([{ sound: "Step", at: 200 }])
+    story.send(GameMessage.ToggledSound())
+      .emitted(GameEvents.ToggledSound())
+      .resolve(StopSounds, Component.noop)
+      .props({ opponent: "Friend", pace: "Rapid", seed: 5, muted: true })
+      .send(GameMessage.RequestedEndTurn())
+    expect(story.model.match.side).toBe("Ebony")
+  })))
+
+test("a shot ends in a cheer, a groan or a thud, matching what happened", () => {
+  const base = startGame({ seed: 1, pace: "Rapid" })
+  const shoot = Step.Shoot({ id: "Ivory/striker", target: { x: 15, y: 5 } })
+  const endings = new Map<string, ReadonlyArray<string>>()
+  for (let seed = 1; seed < 200; seed++) {
+    const start = {
+      ...base,
+      match: {
+        ...base.match,
+        seed,
+        pieces: base.match.pieces.map((piece) =>
+          piece.id === "Ivory/striker"
+            ? { ...piece, tile: { x: 12, y: 5 } }
+            : piece
+        )
+      }
+    }
+    const { events, model } = advance(start, shoot)
+    const cues = cuesFor({
+      step: shoot,
+      events,
+      action: model.action,
+      match: model.match,
+      opponent: "Friend"
+    })
+    endings.set(model.action!.outcome, heard(cues))
+  }
+  expect(endings.get("Scored")).toEqual(["Shot", "Net", "Cheer"])
+  expect(endings.get("Missed")).toEqual(["Shot", "Groan"])
+  expect(endings.get("Saved")).toEqual(["Shot", "Thud", "Groan"])
+})
+
+test("the final whistle is followed by the result, from the player's side", () => {
+  const { match } = startGame({ seed: 1, pace: "Rapid" })
+  const step = Step.Penalty({ shot: "Left", save: null })
+  const ending = (winner: "Ivory" | "Ebony", opponent: Opponent) =>
+    heard(cuesFor({
+      step,
+      events: [MatchEvent.PenaltiesDecided({ side: winner })],
+      action: null,
+      match: {
+        ...match,
+        status: Status.FullTime(),
+        penalties: { ...match.penalties, winner }
+      },
+      opponent
+    }))
+  expect(ending("Ivory", "Amateur")).toEqual(["FullTime", "Win"])
+  expect(ending("Ebony", "Amateur")).toEqual(["FullTime", "Lose"])
+  expect(ending("Ebony", "Friend")).toEqual(["FullTime", "Win"])
+})

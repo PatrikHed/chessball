@@ -268,7 +268,9 @@ export const pitch = GameDef.fragment((h, model: GameModel) => {
         const direction = arrows[key]
         return direction !== undefined
           ? GameMessage.PressedArrow({ direction })
-          : (key === "Enter" || key === " ") && cursor !== null
+          // Between spells of play, Enter belongs to the buttons over the pitch.
+          : (key === "Enter" || key === " ") && cursor !== null &&
+              match.status._tag === "Playing"
           ? GameMessage.ClickedTile({ tile: cursor })
           : undefined
       }, { preventDefault: true })

@@ -525,20 +525,191 @@ button:disabled { cursor: default; }
 .break-score { font: 600 clamp(1.5rem, 4cqw, 2.4rem) / 1.1 var(--display); font-variant-numeric: tabular-nums; }
 .break-actions { display: flex; gap: 0.6rem; margin-top: 0.8rem; }
 .break-detail { color: var(--haze); }
-.break-penalties { animation-delay: 0ms; gap: 0.55rem; }
-.penalty-context { color: var(--haze); }
-.penalty-scoreline { display: flex; align-items: center; justify-content: center; gap: 1.2rem; flex-wrap: wrap; }
-.penalty-team { display: grid; gap: 0.35rem; justify-items: center; }
-.penalty-team .team-name { font-size: 1.15rem; letter-spacing: 0.03em; text-transform: uppercase; }
+
+/* Penalties, seen from behind the taker. Everything in the scene is placed on the
+   1000 × 647 canvas that views/Penalties.ts draws, in units of --u. The delays
+   follow game/penalty.ts: the ball leaves at 420ms and arrives at 840ms. */
+
+.break-penalties {
+  display: block;
+  padding: 0;
+  overflow: hidden;
+  container: penalties / size;
+  background: linear-gradient(#17132a, #2b2547 50%);
+  animation-delay: 0ms;
+}
+.penalty-scene {
+  --u: calc(100cqw / 1000);
+  position: absolute;
+  left: 50%;
+  top: 0;
+  width: calc(1000 * var(--u));
+  height: calc(647 * var(--u));
+  translate: -50% 0;
+}
+.penalty-stadium { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.penalty-crowd { fill: #4b4371; }
+.penalty-boards { fill: #14102a; stroke: var(--line); stroke-width: 2; }
+.penalty-grass { fill: #5fa84e; }
+.penalty-squares { fill: #71ba5d; }
+.penalty-lines { fill: none; stroke: rgb(255 255 255 / 0.8); stroke-width: 5; stroke-linejoin: round; }
+.penalty-spot { fill: rgb(255 255 255 / 0.85); }
+.penalty-net { fill: none; stroke: rgb(255 255 255 / 0.34); stroke-width: 1.5; transform-origin: 500px 214px; }
+.penalty-posts { fill: none; stroke: white; stroke-width: 11; stroke-linejoin: round; stroke-linecap: round; }
+
+.penalty-keeper, .penalty-shooter { position: absolute; width: calc(var(--size) * var(--u)); height: calc(var(--size) * var(--u)); }
+/* A piece stands on a point 84% down its square. */
+.penalty-keeper { --size: 176; left: calc(412 * var(--u)); top: calc(256 * var(--u)); animation: fade 260ms ease-out; }
+.penalty-shooter { --size: 270; left: calc(205 * var(--u)); top: calc(342 * var(--u)); animation: penalty-step-up 420ms cubic-bezier(0.3, 0.7, 0.3, 1); }
+.penalty-body { position: relative; width: 100%; height: 100%; transform-origin: 50% 84%; }
+.penalty-keeper .penalty-body { animation: penalty-sway 1500ms ease-in-out infinite alternate; }
+.penalty-glove { position: absolute; top: 38%; width: 23%; height: 25%; fill: var(--gold); stroke: #2b2108; stroke-width: 3; stroke-linejoin: round; overflow: visible; }
+.penalty-glove-left { left: 0; rotate: -14deg; }
+.penalty-glove-right { right: 0; scale: -1 1; rotate: 14deg; }
+.penalty-cuff { fill: white; }
+@keyframes penalty-step-up { from { opacity: 0; transform: translate(-30%, 12%); } }
+@keyframes penalty-sway {
+  from { transform: translateX(-9%) rotate(-3deg); }
+  50% { transform: translateY(-3%); }
+  to { transform: translateX(9%) rotate(3deg); }
+}
+
+.penalty-ball {
+  position: absolute;
+  left: calc(472 * var(--u));
+  top: calc(470 * var(--u));
+  width: calc(56 * var(--u));
+  height: calc(56 * var(--u));
+}
+.penalty-ball-skin {
+  position: absolute;
+  inset: 0;
+  border: 2px solid #1c1a26;
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 50%, #1c1a26 0 24%, transparent 26%), radial-gradient(circle at 50% 0, #1c1a26 0 17%, transparent 19%), radial-gradient(circle at 4% 66%, #1c1a26 0 17%, transparent 19%), radial-gradient(circle at 96% 66%, #1c1a26 0 17%, transparent 19%), white;
+}
+
+/* Where the ball meets the goal, and where it comes to rest, from the spot. */
+.is-shot-left { --shot-x: -236; --shot-y: -205; --rest-x: -224; }
+.is-shot-center { --shot-x: 0; --shot-y: -220; --rest-x: 8; }
+.is-shot-right { --shot-x: 236; --shot-y: -205; --rest-x: 224; }
+.is-goal { --rest-y: -112; --rest-scale: 0.42; }
+.is-save { --rest-y: -40; --rest-scale: 0.58; }
+.is-save.is-shot-left { --rest-x: -390; }
+.is-save.is-shot-right { --rest-x: 390; }
+.is-save.is-shot-center { --shot-y: -177; --rest-x: 0; --rest-y: -154; --rest-scale: 0.46; }
+
+.is-kicking .penalty-ball { animation: penalty-flight 420ms cubic-bezier(0.2, 0.55, 0.5, 1) 420ms both, penalty-rest 620ms ease-in 840ms forwards; }
+.is-kicking .penalty-ball-skin { animation: penalty-spin 900ms ease-out 420ms both; }
+@keyframes penalty-flight {
+  from { transform: none; }
+  to { transform: translate(calc(var(--shot-x) * var(--u)), calc(var(--shot-y) * var(--u))) scale(0.46); }
+}
+@keyframes penalty-rest {
+  from { transform: translate(calc(var(--shot-x) * var(--u)), calc(var(--shot-y) * var(--u))) scale(0.46); }
+  to { transform: translate(calc(var(--rest-x) * var(--u)), calc(var(--rest-y) * var(--u))) scale(var(--rest-scale)); }
+}
+@keyframes penalty-spin { to { transform: rotate(-900deg); } }
+
+.is-kicking .penalty-shooter { animation: penalty-run-up 760ms both; }
+@keyframes penalty-run-up {
+  0% { transform: none; animation-timing-function: ease-in; }
+  24% { transform: translate(-9%, 7%) rotate(-5deg); animation-timing-function: ease-in; }
+  56% { transform: translate(21%, -8%) scale(0.94) rotate(13deg); animation-timing-function: ease-out; }
+  100% { transform: translate(10%, -5%) scale(0.95); }
+}
+
+.is-kicking .penalty-keeper .penalty-body { animation: penalty-dive 460ms cubic-bezier(0.25, 0.6, 0.4, 1) 420ms both, penalty-land 420ms ease-in 900ms forwards; }
+.is-dive-left { --dive-x: -52%; --dive-y: -36%; --dive-turn: -74deg; --land-x: -58%; --land-turn: -86deg; }
+.is-dive-center { --dive-x: 0%; --dive-y: -13%; --dive-turn: 0deg; --land-x: 0%; --land-turn: 0deg; }
+.is-dive-right { --dive-x: 52%; --dive-y: -36%; --dive-turn: 74deg; --land-x: 58%; --land-turn: 86deg; }
+@keyframes penalty-dive {
+  from { transform: none; }
+  25% { transform: translateY(5%) scale(1.05, 0.9); }
+  to { transform: translate(var(--dive-x), var(--dive-y)) rotate(var(--dive-turn)); }
+}
+@keyframes penalty-land {
+  from { transform: translate(var(--dive-x), var(--dive-y)) rotate(var(--dive-turn)); }
+  to { transform: translate(var(--land-x), 0) rotate(var(--land-turn)); }
+}
+/* Stretched out in a dive, or held together in front for a shot down the middle. */
+.is-kicking .penalty-glove { transition: translate 260ms ease-out 480ms; }
+.is-dive-left .penalty-glove-left, .is-dive-right .penalty-glove-left { translate: 105% -160%; }
+.is-dive-left .penalty-glove-right, .is-dive-right .penalty-glove-right { translate: -105% -160%; }
+.is-dive-center .penalty-glove-left { translate: 118% 0; }
+.is-dive-center .penalty-glove-right { translate: -118% 0; }
+
+.is-goal .penalty-net { animation: penalty-net 520ms ease-out 840ms; }
+@keyframes penalty-net {
+  0%, 100% { transform: none; }
+  18% { transform: scale(1.02, 1.07); }
+  45% { transform: scale(0.995, 0.97); }
+  70% { transform: scale(1.005, 1.02); }
+}
+
+/* The three thirds of the goal are the buttons. */
+.penalty-choices {
+  position: absolute;
+  left: calc(216 * var(--u));
+  top: calc(196 * var(--u));
+  width: calc(568 * var(--u));
+  height: calc(204 * var(--u));
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+}
+.penalty-choice { display: grid; justify-items: center; align-items: start; padding: calc(12 * var(--u)) 0 0; border: 0; border-radius: 4px; background: none; }
+.penalty-target { padding: 0.15em 0.8em; border-radius: 6px; background: var(--gold); color: #2b2108; font: 700 clamp(0.95rem, 2.3cqw, 1.3rem) / 1.3 var(--display); }
+.penalty-choice:hover { background: rgb(255 204 61 / 0.16); box-shadow: inset 0 0 0 3px var(--gold); }
+.penalty-choice:hover .penalty-target { background: #ffdb75; }
+.penalty-choice[aria-disabled="true"] { background: none; box-shadow: none; cursor: default; }
+.penalty-choice[aria-disabled="true"] .penalty-target { opacity: 0; }
+
+.penalty-banner {
+  position: absolute;
+  /* Clear of the taker, who stands on the left. */
+  left: calc(500 * var(--u));
+  top: calc(440 * var(--u));
+  width: calc(370 * var(--u));
+  font: 700 calc(130 * var(--u)) / 1 var(--display);
+  -webkit-text-stroke: calc(14 * var(--u)) var(--night);
+  paint-order: stroke fill;
+  pointer-events: none;
+  animation: penalty-banner 320ms cubic-bezier(0.2, 1.4, 0.4, 1) 900ms both;
+}
+.is-goal .penalty-banner { color: var(--gold); }
+.is-save .penalty-banner { color: var(--run); }
+@keyframes penalty-banner { from { opacity: 0; transform: scale(0.5); } }
+
+.penalty-hud {
+  position: absolute;
+  inset: 0 0 auto;
+  display: grid;
+  justify-items: center;
+  gap: 0.15rem;
+  padding: 0.5rem 0.75rem 1.2rem;
+  background: linear-gradient(rgb(23 19 42 / 0.94) 65%, transparent);
+  pointer-events: none;
+}
+.penalty-context { font-size: 0.9rem; line-height: 1.3; color: var(--haze); }
+.penalty-scoreline { display: flex; align-items: center; justify-content: center; gap: 1.2rem; }
+.penalty-team { display: flex; align-items: center; gap: 0.6rem; }
+.penalty-ebony { flex-direction: row-reverse; }
+.penalty-team .team-name { font-size: 1.15rem; }
 .penalty-ivory .team-name { color: #8dbdff; }
 .penalty-ebony .team-name { color: #ff9a8e; }
 .penalty-dots { display: flex; gap: 0.25rem; }
 .penalty-mark { display: grid; place-items: center; width: 1.15rem; height: 1.15rem; border-radius: 50%; background: var(--dusk); box-shadow: inset 0 0 0 1px var(--line); font-size: 0.75rem; line-height: 1; }
 .penalty-mark.is-scored { background: var(--gold); color: #2b2108; box-shadow: none; }
 .penalty-mark.is-saved { background: var(--danger); color: #2a0802; box-shadow: none; }
+.penalty-detail { line-height: 1.35; text-wrap: balance; }
 .penalty-last { color: var(--gold); font-weight: 600; }
-.penalty-choices { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.6rem; margin-top: 0.4rem; }
-.penalty-choice { min-width: 5.5rem; }
+
+/* A pitch that plays up the page is tall: zoom in on the goal and put it lower. */
+@container penalties (max-aspect-ratio: 1 / 1) {
+  .penalty-scene { --u: calc(136cqw / 1000); top: 20cqh; }
+  .penalty-scoreline { gap: 0.8rem; }
+  .penalty-team { display: grid; gap: 0.2rem; justify-items: center; }
+}
 
 /* Controls ---------------------------------------------------------------- */
 

@@ -11,6 +11,7 @@ import {
   GameMessage,
   PitchRef
 } from "./GameDef.ts"
+import { isKicking, WatchKick } from "./penalty.ts"
 import { ChooseRivalOrder, RivalPlayer } from "./RivalPlayer.ts"
 import { type Cue, cuesFor, PlaySounds, StopSounds } from "./sounds.ts"
 import {
@@ -84,6 +85,23 @@ const playing = (step: Step) =>
       })),
       askRival
     )
+  })
+
+/** Shows a penalty being taken. The match itself moves on in `KickSettled`. */
+const takePenalty = (step: Step) =>
+  GameDef.update(($) => {
+    const { events, model } = advance($.model, step)
+    const result = model.match.penalties.kicks.at(-1)
+    return result === undefined ? $.model : $.combine(
+      ($) => $.evolve({ kick: { step, result } }),
+      sound(cuesFor({
+        step,
+        events,
+        action: null,
+        match: model.match,
+        opponent: $.props.opponent
+      }))
+    ).run(WatchKick.make())
   })
 
 /**
@@ -197,16 +215,22 @@ export const GameNoDeps = GameDef.make({
     PickedPenaltyDirection: ($, { direction }) => {
       const { match } = $.model
       if (
-        match.status._tag !== "Penalties" || match.penalties.winner !== null
+        match.status._tag !== "Penalties" || isKicking($.model)
       ) return $.model
       const shoots = $.props.opponent === "Friend" || match.side === "Ivory"
-      return $.combine(playing(
+      return $.combine(takePenalty(
         Step.Penalty(
           shoots
             ? { shot: direction, save: null }
             : { shot: null, save: direction }
         )
       ))
+    },
+    KickSettled: ($) => {
+      const { kick } = $.model
+      return kick === null
+        ? $.model
+        : $.set({ ...advance($.model, kick.step).model, kick: null })
     },
     RequestedAimSwap: ($) => {
       const piece = selectedPiece($.model)

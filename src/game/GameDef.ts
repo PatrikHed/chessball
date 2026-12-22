@@ -2,7 +2,7 @@ import { UiSchema } from "@effect/ui"
 import { Html } from "@effect/ui/html"
 import { Schema } from "effect"
 import { Side, Tile } from "../domain/Board.ts"
-import { Match, Pace, PenaltyDirection } from "../domain/Match.ts"
+import { Match, Pace, PenaltyDirection, PenaltyKick } from "../domain/Match.ts"
 import { Piece } from "../domain/Piece.ts"
 import { Level } from "../domain/Rival.ts"
 import { Step } from "../domain/Rules.ts"
@@ -109,6 +109,11 @@ export const GameModel = Schema.Struct({
   headline: Schema.NullOr(LogEntry),
   /** The last order, kept so the pitch can animate it. */
   action: Schema.NullOr(GameAction),
+  /**
+   * The penalty being watched. The match takes `step` only once the ball has
+   * landed, so the score and the commentary don't give the result away.
+   */
+  kick: Schema.NullOr(Schema.Struct({ step: Step, result: PenaltyKick })),
   showDanger: Schema.Boolean,
   showRules: Schema.Boolean,
   substituting: Schema.Boolean,
@@ -128,6 +133,7 @@ export const GameMessage = UiSchema.TaggedEnum({
   RequestedNextPiece: {},
   PickedAim: { aim: GameModel.fields.aim },
   PickedPenaltyDirection: { direction: PenaltyDirection },
+  KickSettled: {},
   RequestedAimSwap: {},
   RequestedUndo: {},
   RequestedEndTurn: {},

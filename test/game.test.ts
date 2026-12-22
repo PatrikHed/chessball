@@ -10,6 +10,7 @@ import { GameNoDeps } from "../src/game/Game.ts"
 import { GameEvents, GameMessage, type Opponent } from "../src/game/GameDef.ts"
 import { selectedPiece } from "../src/game/state.ts"
 import { targetsFor } from "../src/game/targets.ts"
+import { WatchKick } from "../src/game/penalty.ts"
 import { ChooseRivalOrder } from "../src/game/RivalPlayer.ts"
 import { type Cue, cuesFor, PlaySounds, StopSounds } from "../src/game/sounds.ts"
 import { advance, startGame } from "../src/game/state.ts"
@@ -221,7 +222,16 @@ test("a level match reaches penalties and a chosen direction takes a kick", () =
     story.send(
       GameMessage.PickedPenaltyDirection({ direction: "Left" })
     )
-    expect(story.model.match.penalties.kicks).toHaveLength(1)
+    // The kick is watched first. A second pick waits its turn.
+    const watched = story.model.kick
+    expect(watched?.result).toMatchObject({ side: "Ivory", shot: "Left" })
+    expect(story.model.match.penalties.kicks).toHaveLength(0)
+    story.keepPending(WatchKick)
+      .send(GameMessage.PickedPenaltyDirection({ direction: "Right" }))
+    expect(story.model.kick).toEqual(watched)
+    story.resolve(WatchKick, GameMessage.KickSettled())
+    expect(story.model.kick).toBeNull()
+    expect(story.model.match.penalties.kicks).toEqual([watched!.result])
     expect(story.model.match.penalties.kicks[0]).toMatchObject({
       side: "Ivory",
       shot: "Left"

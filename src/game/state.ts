@@ -50,6 +50,7 @@ export const startGame = (options: {
   log: [],
   headline: null,
   action: null,
+  kick: null,
   showDanger: false,
   showRules: false,
   substituting: false,

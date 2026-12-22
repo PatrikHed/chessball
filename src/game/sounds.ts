@@ -4,6 +4,7 @@ import { sameTile } from "../domain/Board.ts"
 import { type Match, matchWinner } from "../domain/Match.ts"
 import type { MatchEvent, Step } from "../domain/Rules.ts"
 import type { GameAction, Opponent } from "./GameDef.ts"
+import { KICK_ARRIVES, KICK_SETTLES, KICK_STRUCK } from "./penalty.ts"
 import { playCues, silence } from "./synth.ts"
 
 export const Sound = Schema.Literals([
@@ -97,8 +98,10 @@ export const cuesFor = (options: {
 }): ReadonlyArray<Cue> => {
   const { action, events, match, opponent, step } = options
   const cues = action === null ? [] : [...actionCues(action)]
-  const whistleAt = step._tag === "Shoot" || step._tag === "Penalty"
+  const whistleAt = step._tag === "Shoot"
     ? AFTER_SHOT
+    : step._tag === "Penalty"
+    ? KICK_SETTLES
     : 0
 
   for (const event of events) {
@@ -108,10 +111,10 @@ export const cuesFor = (options: {
         break
       case "PenaltyTaken":
         cues.push(
-          cue("Shot"),
+          cue("Shot", KICK_STRUCK),
           ...(event.scored
-            ? [cue("Net", 300), cue("Cheer", 300)]
-            : [cue("Thud", 300), cue("Groan", 380)])
+            ? [cue("Net", KICK_ARRIVES), cue("Cheer", KICK_ARRIVES)]
+            : [cue("Thud", KICK_ARRIVES), cue("Groan", KICK_ARRIVES + 80)])
         )
         break
       case "StartedTurn":

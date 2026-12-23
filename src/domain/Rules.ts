@@ -1211,19 +1211,26 @@ export const isCheck = (match: Match): boolean => {
     shotLinesFor(gridOf(match), carrier).length > 0
 }
 
+/** Every square a piece could tackle on its side's next turn: run, then capture. */
+export const dangerOf = (match: Match, piece: Piece): ReadonlySet<number> => {
+  const out = new Set<number>()
+  const nextTurn = match.side === piece.side ? match.turn : match.turn + 1
+  if (nextTurn < piece.downUntil) return out
+  const grid = gridOf(match)
+  for (const tile of [piece.tile, ...movesFor(match, grid, piece)]) {
+    for (const guarded of guardedBy({ ...piece, tile })) {
+      out.add(indexOf(guarded))
+    }
+  }
+  return out
+}
+
 /** Every square a side could tackle on next turn: run, then capture. */
 export const dangerFrom = (match: Match, side: Side): ReadonlySet<number> => {
-  const grid = gridOf(match)
   const out = new Set<number>()
   for (const piece of match.pieces) {
-    // Anyone back on their feet by that side's next turn counts.
-    const nextTurn = match.side === side ? match.turn : match.turn + 1
-    if (piece.side !== side || nextTurn < piece.downUntil) continue
-    for (const tile of [piece.tile, ...movesFor(match, grid, piece)]) {
-      for (const guarded of guardedBy({ ...piece, tile })) {
-        out.add(indexOf(guarded))
-      }
-    }
+    if (piece.side !== side) continue
+    for (const square of dangerOf(match, piece)) out.add(square)
   }
   return out
 }

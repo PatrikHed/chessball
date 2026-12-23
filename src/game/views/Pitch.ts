@@ -12,7 +12,7 @@ import {
 import {
   ballTile,
   carrierOf,
-  dangerFrom,
+  dangerOf,
   isCheck,
   isDown
 } from "../../domain/Rules.ts"
@@ -26,6 +26,7 @@ import {
 } from "../GameDef.ts"
 import { otherKindsOf, type Piece } from "../../domain/Piece.ts"
 import {
+  inspectedPiece,
   isRivalTurn,
   pieceAt,
   readyPieces,
@@ -226,7 +227,11 @@ export const pitch = GameDef.fragment((h, model: GameModel) => {
   const targets = selected === undefined
     ? new Map<string, Target>()
     : targetsFor(match, selected, model.aim)
-  const danger = model.showDanger ? dangerFrom(match, opponent(me)) : undefined
+  const inspected = inspectedPiece(model)
+  const danger = inspected !== undefined &&
+      inspected.side === opponent(me)
+    ? dangerOf(match, inspected)
+    : undefined
   const readyList = rival ? [] : readyPieces(model)
   const ready = new Set(readyList.map(({ id }) => id))
   const draggable = new Set(
@@ -304,6 +309,7 @@ export const pitch = GameDef.fragment((h, model: GameModel) => {
               "piece",
               `piece-${piece.side.toLowerCase()}`,
               piece.id === model.selected && !rival && "is-selected",
+              piece.id === model.inspected && "is-inspected",
               piece.id === dragging && "is-dragging",
               piece.id === model.substituteFirst && !rival && "is-selected",
               isDown(match, piece) && "is-down",

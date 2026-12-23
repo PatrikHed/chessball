@@ -104,6 +104,8 @@ export const GameModel = Schema.Struct({
   /** Who has done what this match. */
   book: Scorebook,
   selected: Schema.NullOr(Schema.String),
+  /** The opponent piece whose danger squares are on show. */
+  inspected: Schema.NullOr(Schema.String),
   /** The piece held by the mouse or a finger. A plain click holds one briefly. */
   dragging: Schema.NullOr(Schema.String),
   /** The square under the mouse or the keyboard cursor, goal mouths included. */
@@ -121,7 +123,6 @@ export const GameModel = Schema.Struct({
    * landed, so the score and the commentary don't give the result away.
    */
   kick: Schema.NullOr(Schema.Struct({ step: Step, result: PenaltyKick })),
-  showDanger: Schema.Boolean,
   showRules: Schema.Boolean,
   substituting: Schema.Boolean,
   substituteFirst: Schema.NullOr(Schema.String)
@@ -151,7 +152,6 @@ export const GameMessage = UiSchema.TaggedEnum({
   RequestedSubstitute: {},
   RequestedRally: { id: Schema.String },
   RequestedClear: { id: Schema.String },
-  ToggledDanger: {},
   ToggledSound: {},
   OpenedRules: {},
   ClosedRules: {},

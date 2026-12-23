@@ -223,8 +223,8 @@ button:disabled { cursor: default; }
 .piece.is-dragging, .ball.is-dragging { z-index: 4; translate: var(--drag-x, 0) var(--drag-y, 0); transition: none; }
 .piece .figure { transition: rotate 220ms ease-out, translate 160ms ease-out, filter 200ms; transform-origin: 50% 84%; }
 .piece-motion { width: 100%; height: 100%; }
-.piece.is-selected .figure { translate: 0 -9%; }
-.piece.is-selected .figure-base { stroke: var(--gold); stroke-width: 8; }
+.piece.is-selected .figure, .piece.is-inspected .figure { translate: 0 -9%; }
+.piece.is-selected .figure-base, .piece.is-inspected .figure-base { stroke: var(--gold); stroke-width: 8; }
 .piece.is-spent .figure { filter: saturate(0.35) brightness(0.72); }
 .piece.is-down .figure { rotate: 78deg; translate: -14% -12%; filter: brightness(0.85); }
 .piece.in-check .figure-base { animation: check 900ms ease-in-out infinite alternate; }

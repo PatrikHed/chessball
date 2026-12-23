@@ -31,10 +31,10 @@ const rules: ReadonlyArray<readonly [title: string, text: string]> = [
 
 const keys: ReadonlyArray<readonly [key: string, does: string]> = [
   ["Click or drag", "Send a piece to a square"],
+  ["Click an opponent", "See where that piece can tackle after a run"],
   ["Arrows, Enter", "Move the cursor and choose"],
   ["N", "Next piece with something to do"],
   ["P", "Swap between running and passing into space"],
-  ["D", "Show where they can tackle"],
   ["U", "Undo, until dice are rolled"],
   ["E", "End the turn"],
   ["M", "Turn sound on or off"],

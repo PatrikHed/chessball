@@ -11,6 +11,7 @@ import {
   chanceOf,
   clearTilesFor,
   dangerFrom,
+  dangerOf,
   gridOf,
   guards,
   isCheck,
@@ -600,6 +601,25 @@ test("danger squares are where a side could tackle after running", () => {
   expect(danger.has(indexOf(at(10, 4)))).toBe(true)
   expect(danger.has(indexOf(at(9, 5)))).toBe(true)
   expect(danger.has(indexOf(at(9, 6)))).toBe(false)
+})
+
+test("a single piece's danger leaves out its teammates", () => {
+  const match = board([
+    ["rook", "Ebony", "Rook", at(5, 4)],
+    ["bishop", "Ebony", "Bishop", at(9, 6)]
+  ], at(0, 0))
+  const rook = dangerOf(match, pieceById(match, "rook")!)
+  expect(rook.has(indexOf(at(10, 4)))).toBe(true)
+  expect(rook.has(indexOf(at(8, 7)))).toBe(false)
+  expect(dangerOf(match, pieceById(match, "bishop")!).has(indexOf(at(8, 7))))
+    .toBe(true)
+  const downed = {
+    ...match,
+    pieces: match.pieces.map((piece) =>
+      piece.id === "rook" ? { ...piece, downUntil: match.turn + 2 } : piece
+    )
+  }
+  expect(dangerOf(downed, pieceById(downed, "rook")!).size).toBe(0)
 })
 
 describe("career abilities", () => {

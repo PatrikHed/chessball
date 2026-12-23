@@ -147,6 +147,36 @@ test("only the pieces with something to do can be dragged", () =>
     )
   })))
 
+test("clicking an opponent inspects its danger, and clicking elsewhere clears it", () =>
+  run(Effect.gen(function*() {
+    const story = yield* begin("Friend")
+    story.send(click(9, 5))
+    expect(story.model.selected).toBeNull()
+    expect(story.model.inspected).toBe("Ebony/striker")
+    story.send(click(9, 5))
+    expect(story.model.inspected).toBeNull()
+    story.send(click(9, 5)).send(click(7, 5))
+    expect(story.model.selected).toBe("Ivory/striker")
+    expect(story.model.inspected).toBeNull()
+    story.send(click(9, 5))
+    expect(story.model.selected).toBeNull()
+    expect(story.model.inspected).toBe("Ebony/striker")
+    story.send(GameMessage.PressedEscape())
+    expect(story.model.inspected).toBeNull()
+  })))
+
+test("clicking a tackle target tackles instead of inspecting it", () =>
+  run(Effect.gen(function*() {
+    const story = yield* begin("Friend")
+    story.send(GameMessage.RequestedEndTurn()).send(click(10, 8))
+      .send(click(9, 6)).send(click(7, 5))
+    expect(story.model.action).toMatchObject({
+      kind: "Tackle",
+      by: "Ebony/knight-l"
+    })
+    expect(story.model.inspected).toBeNull()
+  })))
+
 test("a tackle is certain, so it takes one tap and can be undone", () =>
   run(Effect.gen(function*() {
     const story = yield* begin("Friend")

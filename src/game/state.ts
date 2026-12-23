@@ -46,6 +46,7 @@ export const startGame = (options: {
   }),
   book: emptyScorebook,
   selected: null,
+  inspected: null,
   dragging: null,
   cursor: null,
   aim: "Run",
@@ -54,7 +55,6 @@ export const startGame = (options: {
   headline: null,
   action: null,
   kick: null,
-  showDanger: false,
   showRules: false,
   substituting: false,
   substituteFirst: null
@@ -71,6 +71,9 @@ export const viewer = (model: GameModel, rival: Opponent): Side =>
 
 export const selectedPiece = (model: GameModel): Piece | undefined =>
   model.selected === null ? undefined : pieceById(model.match, model.selected)
+
+export const inspectedPiece = (model: GameModel): Piece | undefined =>
+  model.inspected === null ? undefined : pieceById(model.match, model.inspected)
 
 export const targetAt = (
   model: GameModel,
@@ -317,6 +320,7 @@ export const advance = (model: GameModel, step: Step): {
     match,
     book: record(model.book, match, events),
     selected: next?.id ?? null,
+    inspected: null,
     dragging: null,
     aim: "Run",
     past: sameTurn && !rolled
@@ -350,6 +354,7 @@ export const undo = (model: GameModel): GameModel => {
     ...before,
     past: model.past.slice(0, -1),
     selected: null,
+    inspected: null,
     dragging: null,
     aim: "Run",
     headline: null,

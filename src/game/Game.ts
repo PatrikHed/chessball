@@ -23,7 +23,8 @@ import {
   selectedPiece,
   startGame,
   targetAt,
-  undo
+  undo,
+  viewer
 } from "./state.ts"
 import { effectiveAim } from "./targets.ts"
 import { controls, scoreboard } from "./views/Bars.ts"
@@ -110,9 +111,24 @@ const takePenalty = (step: Step) =>
  */
 const chooseTile = GameDef.update("ClickedTile", ($, { tile }) => {
   const { cursor, match, selected } = $.model
-  if (
-    isRivalTurn($.model, $.props.opponent) || match.status._tag !== "Playing"
-  ) return $.evolve({ cursor: tile })
+  if (match.status._tag !== "Playing") return $.evolve({ cursor: tile })
+
+  const piece = pieceAt($.model, tile)
+  const foe = piece !== undefined &&
+      piece.side !== viewer($.model, $.props.opponent)
+    ? piece
+    : undefined
+
+  if (isRivalTurn($.model, $.props.opponent)) {
+    return $.evolve({
+      cursor: tile,
+      inspected: foe === undefined
+        ? null
+        : $.model.inspected === foe.id
+        ? null
+        : foe.id
+    })
+  }
 
   if ($.model.substituting) {
     const piece = pieceAt($.model, tile)
@@ -143,14 +159,22 @@ const chooseTile = GameDef.update("ClickedTile", ($, { tile }) => {
       ? $.combine(playing(target.step))
       : $.evolve({ cursor: tile })
   }
-  const piece = pieceAt($.model, tile)
   const ready = piece !== undefined && piece.id !== selected &&
     readyPieces($.model).some(({ id }) => id === piece.id)
+  if (foe !== undefined) {
+    return $.evolve({
+      cursor: tile,
+      selected: null,
+      inspected: $.model.inspected === foe.id ? null : foe.id,
+      aim: "Run"
+    })
+  }
   return $.combine(
     ($) =>
       $.evolve({
         cursor: tile,
         selected: ready ? piece.id : null,
+        inspected: null,
         aim: "Run"
       }),
     ready ? selectSound : ($) => $.model
@@ -167,7 +191,7 @@ const hoverTile = GameDef.update("HoveredTile", ($, { tile }) => {
   return held === undefined || held.id === selected || sameTile(held.tile, tile)
     ? $.evolve({ cursor: tile })
     : $.combine(
-      ($) => $.evolve({ cursor: tile, selected: held.id, aim: "Run" }),
+      ($) => $.evolve({ cursor: tile, selected: held.id, inspected: null, aim: "Run" }),
       selectSound
     )
 })
@@ -232,6 +256,7 @@ export const GameNoDeps = GameDef.make({
     PressedEscape: ($) =>
       $.evolve({
         selected: null,
+        inspected: null,
         dragging: null,
         aim: "Run",
         substituting: false,
@@ -246,7 +271,13 @@ export const GameNoDeps = GameDef.make({
       return next === undefined
         ? $.model
         : $.combine(
-          ($) => $.evolve({ selected: next.id, cursor: next.tile, aim: "Run" }),
+          ($) =>
+            $.evolve({
+              selected: next.id,
+              inspected: null,
+              cursor: next.tile,
+              aim: "Run"
+            }),
           selectSound
         ).run(focusPitch)
     },
@@ -299,6 +330,7 @@ export const GameNoDeps = GameDef.make({
         substituting: !substituting,
         substituteFirst: null,
         selected: null,
+        inspected: null,
         aim: "Run"
       })
     },
@@ -341,7 +373,6 @@ export const GameNoDeps = GameDef.make({
           return $.combine(playing(Step.Resume())).run(focusPitch)
       }
     },
-    ToggledDanger: ($) => $.evolve({ showDanger: (shown) => !shown }),
     ToggledSound: ($) =>
       $.emit(GameEvents.ToggledSound()).run(
         $.props.muted
@@ -365,7 +396,6 @@ export const GameNoDeps = GameDef.make({
       { key: "Escape", message: GameMessage.PressedEscape() },
       { key: "n", message: GameMessage.RequestedNextPiece() },
       { key: "p", message: GameMessage.RequestedAimSwap() },
-      { key: "d", message: GameMessage.ToggledDanger() },
       { key: "u", message: GameMessage.RequestedUndo() },
       { key: "e", message: GameMessage.RequestedEndTurn() },
       { key: "m", message: GameMessage.ToggledSound() },

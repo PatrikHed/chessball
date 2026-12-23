@@ -55,13 +55,13 @@ bun run dev
 The same rules, with a chart for every piece, are under "How to play" in the game.
 
 Click a piece and then a square, or drag the piece there. With a finger, tap or drag.
+Click or tap an opponent to see where that piece can tackle after a run.
 
 | Key | Does |
 | --- | --- |
 | Arrows, Enter | Move the cursor and choose |
 | N | Next piece with something to do |
 | P | Swap between running and passing into space |
-| D | Show where the other side can tackle |
 | U | Undo, until dice are rolled |
 | E | End the turn |
 | M | Turn sound on or off |

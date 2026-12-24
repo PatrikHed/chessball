@@ -1,6 +1,6 @@
 import { Command, Component } from "@effect/ui"
 import { Effect, Schema } from "effect"
-import { sameTile } from "../domain/Board.ts"
+import { sameTile, type Side } from "../domain/Board.ts"
 import { type Match, matchWinner } from "../domain/Match.ts"
 import type { MatchEvent, Step } from "../domain/Rules.ts"
 import type { GameAction, Opponent } from "./GameDef.ts"
@@ -95,8 +95,10 @@ export const cuesFor = (options: {
   /** The match after the order. */
   readonly match: Match
   readonly opponent: Opponent
+  /** The side of the person listening. */
+  readonly side?: Side
 }): ReadonlyArray<Cue> => {
-  const { action, events, match, opponent, step } = options
+  const { action, events, match, opponent, side = "Ivory", step } = options
   const cues = action === null ? [] : [...actionCues(action)]
   const whistleAt = step._tag === "Shoot"
     ? AFTER_SHOT
@@ -132,7 +134,7 @@ export const cuesFor = (options: {
   }
 
   if (match.status._tag === "FullTime") {
-    const lost = opponent !== "Friend" && matchWinner(match) !== "Ivory"
+    const lost = opponent !== "Friend" && matchWinner(match) !== side
     cues.push(cue(lost ? "Lose" : "Win", whistleAt + AFTER_FULL_TIME))
   }
   return cues

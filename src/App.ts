@@ -1,4 +1,4 @@
-import { Command, Head, UiSchema } from "@effect/ui"
+import { Command, Component, Head, UiSchema } from "@effect/ui"
 import { Html } from "@effect/ui/html"
 import { Effect, Random, Schema } from "effect"
 import {
@@ -27,6 +27,15 @@ import {
 } from "./domain/Scorebook.ts"
 import { Game } from "./game/Game.ts"
 import { Opponent } from "./game/GameDef.ts"
+import {
+  createRoom,
+  forgetSeat,
+  joinRoom,
+  matchInAddress,
+  RoomProblem,
+  savedSeat
+} from "./online/seats.ts"
+import { isRoomCode, Seat, TURN_SECONDS } from "./online/Protocol.ts"
 import { Glyph, UpgradeIcon } from "./game/views/Icons.ts"
 import { Figure } from "./game/views/Token.ts"
 
@@ -65,7 +74,11 @@ export const AppMessage = UiSchema.TaggedEnum({
   ClickedBackToSetup: {},
   CareerFinished: { won: Schema.Boolean, tallies: Tallies },
   LeftGame: {},
-  ToggledSound: {}
+  ToggledSound: {},
+  ClickedJoin: {},
+  ClickedDeclineInvite: {},
+  SucceededTakeSeat: { seat: Seat },
+  FailedTakeSeat: { problem: RoomProblem }
 })
 
 /** Every match gets its own dice. */
@@ -79,6 +92,36 @@ export const DrawSeed = Command.make(
       )
     )
 )
+
+const seatTaken = Effect.match({
+  onSuccess: (seat: Seat) => AppMessage.SucceededTakeSeat({ seat }),
+  onFailure: (problem: RoomProblem) => AppMessage.FailedTakeSeat({ problem })
+})
+
+export const CreateRoom = Command.make(
+  "CreateRoom",
+  { args: { pace: Pace } },
+  ({ pace }) => createRoom(pace).pipe(seatTaken)
+)
+
+export const JoinRoom = Command.make(
+  "JoinRoom",
+  { args: { code: Schema.String } },
+  ({ code }) => joinRoom(code).pipe(seatTaken)
+)
+
+export const ForgetSeat = Command.make(
+  "ForgetSeat",
+  { args: { code: Schema.String } },
+  ({ code }) => forgetSeat(code).pipe(Effect.as(Component.noop))
+)
+
+const problems: Record<RoomProblem, string> = {
+  Full: "Two people are already playing this match.",
+  Gone: "This invitation has run out, or was taken back.",
+  TooMany: "That was a lot of tries. Wait a minute, then try again.",
+  Offline: "The server can't be reached. Check your connection and try again."
+}
 
 const STORAGE_KEY = "chessball.career"
 
@@ -139,7 +182,11 @@ const opponents: Record<Opponent, readonly [title: string, text: string]> = {
   Amateur: ["Amateur", "Sees the obvious, misjudges the rest."],
   Professional: ["Professional", "Plans most of a turn ahead."],
   Grandmaster: ["Grandmaster", "Plays the whole turn before it starts."],
-  Friend: ["A friend", "Two people, one screen."]
+  Friend: ["A friend", "Two people, one screen."],
+  Online: [
+    "A friend online",
+    `Send a link and play on two screens, ${TURN_SECONDS} seconds a turn.`
+  ]
 }
 
 const paces: Record<Pace, string> = {
@@ -162,9 +209,53 @@ const AppDef = Html.component({
     career: Schema.NullOr(Career),
     draft: Schema.NullOr(Draft),
     over: Schema.NullOr(Outcome),
-    muted: Schema.Boolean
+    muted: Schema.Boolean,
+    /** This player's place in an online match. */
+    seat: Schema.NullOr(Seat),
+    /** The match that the address invites to. */
+    invite: Schema.NullOr(Schema.String),
+    /** Waiting for the server to give out a seat. */
+    seating: Schema.Boolean,
+    problem: Schema.NullOr(RoomProblem)
   }),
   message: AppMessage
+})
+
+const problemText = AppDef.fragment((h, problem: RoomProblem | null) =>
+  h.p.class("setup-problem").attr("role", "alert").children(
+    problem === null ? "" : problems[problem]
+  )
+)
+
+const inviteScreen = AppDef.fragment((
+  h,
+  { problem, seating }: {
+    readonly problem: RoomProblem | null
+    readonly seating: boolean
+  }
+) => {
+  const closed = problem === "Full" || problem === "Gone"
+  return h.main.class("career-screen").children(
+    h.section.class("career-over").children(
+      h.p.class("career-kicker").children("Chess Ball"),
+      h.h1("A friend wants a match"),
+      h.p.class("career-lead").children(
+        `Football on a chessboard, in turns of ${TURN_SECONDS} seconds. You play Ebony, and the match starts as soon as you join.`
+      ),
+      problemText(h, problem),
+      h.div.class("setup-actions").children(
+        !closed &&
+          h.button.attr("type", "button").class(
+            "button button-primary button-large"
+          ).disabled(seating).on("click", AppMessage.ClickedJoin())
+            .children(seating ? "Joining…" : "Join match"),
+        h.button.attr("type", "button").class("button button-quiet")
+          .on("click", AppMessage.ClickedDeclineInvite()).children(
+            closed ? "Go to set-up" : "Not now"
+          )
+      )
+    )
+  )
 })
 
 const setUp = AppDef.fragment((
@@ -174,6 +265,8 @@ const setUp = AppDef.fragment((
     readonly opponent: Opponent
     readonly pace: Pace
     readonly career: Career | null
+    readonly seating: boolean
+    readonly problem: RoomProblem | null
   }
 ) => {
   const saved = model.career
@@ -211,7 +304,7 @@ const setUp = AppDef.fragment((
       quick
         ? h.fieldset.children(
           h.legend("Who plays Ebony?"),
-          h.div.class("choices").children(
+          h.div.class("choices choices-opponent").children(
             Opponent.literals.map((opponent) =>
               h.label.class("choice").children(
                 h.input.attrs({
@@ -251,9 +344,19 @@ const setUp = AppDef.fragment((
         )
       ),
       quick
-        ? h.button.attr("type", "button").class(
-          "button button-primary button-large"
-        ).on("click", AppMessage.ClickedKickOff()).children("Kick off")
+        ? h.div.class("setup-kick-off").children(
+          h.button.attr("type", "button").class(
+            "button button-primary button-large"
+          ).disabled(model.seating)
+            .on("click", AppMessage.ClickedKickOff()).children(
+              model.opponent !== "Online"
+                ? "Kick off"
+                : model.seating
+                ? "Creating link…"
+                : "Create invitation link"
+            ),
+          problemText(h, model.problem)
+        )
         : saved !== null
         ? h.div.class("career-save").children(
           h.p.class("career-save-text").children(
@@ -503,6 +606,8 @@ const applyDraft = (
 export const App = AppDef.make({
   init: () => {
     const saved = loadCareer()
+    const code = matchInAddress()
+    const invite = code !== null && isRoomCode(code) ? code : null
     return {
       mode: saved === null ? "Quick" as const : "Career" as const,
       opponent: "Amateur" as const,
@@ -511,16 +616,38 @@ export const App = AppDef.make({
       career: saved,
       draft: null,
       over: null,
-      muted: loadMuted()
+      muted: loadMuted(),
+      seat: invite === null ? null : savedSeat(invite),
+      invite,
+      seating: false,
+      problem: null
     }
   },
 
   update: {
-    PickedMode: ($, { mode }) => $.evolve({ mode }),
-    PickedOpponent: ($, { opponent }) => $.evolve({ opponent }),
+    PickedMode: ($, { mode }) => $.evolve({ mode, problem: null }),
+    PickedOpponent: ($, { opponent }) => $.evolve({ opponent, problem: null }),
     PickedPace: ($, { pace }) => $.evolve({ pace }),
     ClickedKickOff: ($) =>
-      $.run(DrawSeed.make({ forCareer: false })),
+      $.model.opponent !== "Online"
+        ? $.run(DrawSeed.make({ forCareer: false }))
+        : $.model.seating
+        ? $.model
+        : $.evolve({ seating: true, problem: null })
+          .run(CreateRoom.make({ pace: $.model.pace })),
+    ClickedJoin: ($) =>
+      $.model.seating || $.model.invite === null
+        ? $.model
+        : $.evolve({ seating: true, problem: null })
+          .run(JoinRoom.make({ code: $.model.invite })),
+    ClickedDeclineInvite: ($) =>
+      $.model.invite === null
+        ? $.model
+        : $.evolve({ invite: null, seating: false, problem: null })
+          .run(ForgetSeat.make({ code: $.model.invite })),
+    SucceededTakeSeat: ($, { seat }) =>
+      $.evolve({ seat, invite: null, seating: false }),
+    FailedTakeSeat: ($, { problem }) => $.evolve({ problem, seating: false }),
     ClickedStartCareer: ($) =>
       $.run(DrawSeed.make({ forCareer: true })),
     ClickedContinueCareer: ($) => {
@@ -664,8 +791,17 @@ export const App = AppDef.make({
         }
       })
     },
-    LeftGame: ($) =>
-      $.evolve({ seed: null, draft: null, over: null }),
+    LeftGame: ($) => {
+      const { seat } = $.model
+      const left = $.evolve({
+        seed: null,
+        draft: null,
+        over: null,
+        seat: null,
+        invite: null
+      })
+      return seat === null ? left : left.run(ForgetSeat.make({ code: seat.code }))
+    },
     ToggledSound: ($) => {
       const muted = !$.model.muted
       saveMuted(muted)
@@ -680,7 +816,25 @@ export const App = AppDef.make({
       ? undefined
       : opponentSetup(model.career)
     return h.div.class("app").children(
-      model.seed !== null
+      model.seat !== null
+        ? Game(h, {
+          key: model.seat.code,
+          props: {
+            opponent: "Online",
+            pace: model.seat.pace,
+            seed: 0,
+            muted: model.muted,
+            seat: model.seat
+          },
+          onEmit: {
+            Left: () => AppMessage.LeftGame(),
+            CareerFinished: () => AppMessage.LeftGame(),
+            ToggledSound: () => AppMessage.ToggledSound()
+          }
+        })
+        : model.invite !== null
+        ? inviteScreen(h, model)
+        : model.seed !== null
         ? model.mode === "Career" && model.career !== null &&
             opponent !== undefined
           ? Game(h, {

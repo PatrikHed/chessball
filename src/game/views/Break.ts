@@ -2,11 +2,15 @@ import { opponent } from "../../domain/Board.ts"
 import { matchWinner } from "../../domain/Match.ts"
 import { pieceById } from "../../domain/Rules.ts"
 import { GameDef, GameMessage, type GameModel } from "../GameDef.ts"
+import { restarter } from "../../online/Protocol.ts"
+import { onlineBreak, rematchActions } from "./Online.ts"
 import { penalties as penaltyScreen } from "./Penalties.ts"
 
 /** Covers the pitch after a goal, at half-time, during penalties and at full-time. */
 export const matchBreak = GameDef.fragment((h, model: GameModel) => {
-  const { match } = model
+  const { match, online } = model
+  const covered = onlineBreak(h, model)
+  if (covered !== null) return covered
   const { score, status, penalties } = match
   if (status._tag === "Playing") return null
   if (status._tag === "Penalties") return penaltyScreen(h, model)
@@ -51,19 +55,23 @@ export const matchBreak = GameDef.fragment((h, model: GameModel) => {
               : "The gauntlet is yours."
             : "The run ends here."
         ),
-      h.div.class("break-actions").children(
-        status._tag === "FullTime" && career === undefined
-          ? h.button.attr("type", "button").class("button button-quiet")
-            .on("click", GameMessage.ClickedLeave()).children("Change set-up")
-          : null,
-        h.button.attr("type", "button").class("button button-primary")
-          .on("click", GameMessage.RequestedRestart()).children(
-            isCareerEnd
-              ? careerWon && moreRounds ? "Choose upgrade" : "Finish run"
-              : status._tag === "FullTime"
-              ? "Play again"
-              : "Kick off"
-          )
-      )
+      online !== null && status._tag === "FullTime"
+        ? rematchActions(h, model)
+        : online !== null && restarter(match) !== online.side
+        ? h.p.class("break-detail").children("Your opponent kicks off in a moment.")
+        : h.div.class("break-actions").children(
+          status._tag === "FullTime" && career === undefined
+            ? h.button.attr("type", "button").class("button button-quiet")
+              .on("click", GameMessage.ClickedLeave()).children("Change set-up")
+            : null,
+          h.button.attr("type", "button").class("button button-primary")
+            .on("click", GameMessage.RequestedRestart()).children(
+              isCareerEnd
+                ? careerWon && moreRounds ? "Choose upgrade" : "Finish run"
+                : status._tag === "FullTime"
+                ? "Play again"
+                : "Kick off"
+            )
+        )
     )
 })

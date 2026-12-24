@@ -5,11 +5,20 @@ import { Side, Tile } from "../domain/Board.ts"
 import { Match, Pace, PenaltyDirection, PenaltyKick } from "../domain/Match.ts"
 import { Piece } from "../domain/Piece.ts"
 import { Level } from "../domain/Rival.ts"
-import { Step } from "../domain/Rules.ts"
+import { MatchEvent, Step } from "../domain/Rules.ts"
 import { Scorebook, Tallies } from "../domain/Scorebook.ts"
+import {
+  Refusal,
+  RoomStatus,
+  Seat,
+  ServerMessage
+} from "../online/Protocol.ts"
 
-/** Who plays Ebony: the computer at some level, or a friend on this screen. */
-export const Opponent = Schema.Literals([...Level.literals, "Friend"])
+/**
+ * Who plays Ebony: the computer at some level, a friend on this screen, or one
+ * of two people who each have their own.
+ */
+export const Opponent = Schema.Literals([...Level.literals, "Friend", "Online"])
 export type Opponent = typeof Opponent.Type
 
 export const CareerProps = Schema.Struct({
@@ -27,8 +36,34 @@ export const GameProps = Schema.Struct({
   pace: Pace,
   seed: Schema.Number,
   muted: Schema.Boolean,
-  career: Schema.optionalKey(CareerProps)
+  career: Schema.optionalKey(CareerProps),
+  /** This player's place in an online match. */
+  seat: Schema.optionalKey(Seat)
 })
+
+/** An online match, as far as this screen has heard. */
+export const Online = Schema.Struct({
+  side: Side,
+  code: Schema.String,
+  connected: Schema.Boolean,
+  /** Set once the room won't have this page any more. */
+  refused: Schema.NullOr(Refusal),
+  /** `null` until the room has been heard from. */
+  status: Schema.NullOr(RoomStatus),
+  /**
+   * An order the room hasn't answered yet. One that no dice decide is
+   * `foreseen`: it is already on the board.
+   */
+  pending: Schema.NullOr(Schema.Struct({ foreseen: Schema.Boolean })),
+  /** When the turn runs out, and when a missing opponent has lost. */
+  deadline: Schema.NullOr(Schema.Number),
+  awayUntil: Schema.NullOr(Schema.Number),
+  now: Schema.Number,
+  /** Asked to leave, and not yet sure about resigning. */
+  leaving: Schema.Boolean,
+  copied: Schema.Boolean
+})
+export type Online = typeof Online.Type
 
 const LogEntry = Schema.Struct({
   id: Schema.Number,
@@ -122,7 +157,17 @@ export const GameModel = Schema.Struct({
    * The penalty being watched. The match takes `step` only once the ball has
    * landed, so the score and the commentary don't give the result away.
    */
-  kick: Schema.NullOr(Schema.Struct({ step: Step, result: PenaltyKick })),
+  kick: Schema.NullOr(Schema.Struct({
+    step: Step,
+    result: PenaltyKick,
+    played: Schema.Struct({
+      match: Match,
+      events: Schema.Array(MatchEvent),
+      rolled: Schema.Boolean
+    })
+  })),
+  /** `null` when everyone plays on this screen. */
+  online: Schema.NullOr(Online),
   showRules: Schema.Boolean,
   substituting: Schema.Boolean,
   substituteFirst: Schema.NullOr(Schema.String)
@@ -157,6 +202,15 @@ export const GameMessage = UiSchema.TaggedEnum({
   ClosedRules: {},
   ClickedLeave: {},
   ChoseRivalOrder: { step: Step },
+  ReceivedUpdate: { update: ServerMessage, at: Schema.Number },
+  LostRoom: {},
+  RefusedByRoom: { reason: Refusal },
+  Ticked: { now: Schema.Number },
+  ClickedResign: {},
+  ClickedPlayOn: {},
+  ClickedCopyLink: {},
+  SucceededCopyLink: {},
+  ClickedReload: {},
   CompletedFocusPitch: {}
 })
 

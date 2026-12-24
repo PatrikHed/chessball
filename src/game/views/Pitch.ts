@@ -37,6 +37,7 @@ import {
 import { TrackDrag } from "../drag.ts"
 import { type Target, targetsFor, tileKey } from "../targets.ts"
 import { matchBreak } from "./Break.ts"
+import { connectionNotice } from "./Online.ts"
 import { actionEffects, routeSlug } from "./Effects.ts"
 import { Figure } from "./Token.ts"
 
@@ -367,7 +368,8 @@ export const pitch = GameDef.fragment((h, model: GameModel) => {
             "headline",
             `headline-${model.headline.side.toLowerCase()}`
           ).attr("aria-hidden", "true").children(model.headline.text),
-        matchBreak(h, model)
+        matchBreak(h, model),
+        connectionNotice(h, model)
       ),
     h.p.class("visually-hidden").attr("aria-live", "polite").children(
       describeCursor(model)

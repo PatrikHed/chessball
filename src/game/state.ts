@@ -6,6 +6,7 @@ import {
   type MatchEvent,
   moveRouteFor,
   pieceById,
+  type Played,
   playSeeded,
   type Step
 } from "../domain/Rules.ts"
@@ -55,19 +56,30 @@ export const startGame = (options: {
   headline: null,
   action: null,
   kick: null,
+  online: null,
   showRules: false,
   substituting: false,
   substituteFirst: null
 })
 
-/** Whether the side to move is played by the computer. */
+/** Whether orders can be given to an online match. */
+export const isLive = ({ online }: GameModel): boolean =>
+  online !== null && online.connected && online.status?.phase === "Playing"
+
+/** Whether the side to move is out of this screen's hands. */
 export const isRivalTurn = (model: GameModel, rival: Opponent): boolean =>
-  rival !== "Friend" && model.match.side === "Ebony" &&
-  model.match.status._tag === "Playing"
+  model.match.status._tag === "Playing" &&
+  (model.online !== null
+    ? model.match.side !== model.online.side || !isLive(model)
+    : rival !== "Friend" && model.match.side === "Ebony")
 
 /** The side whose view the board is drawn for: the one a person is playing. */
 export const viewer = (model: GameModel, rival: Opponent): Side =>
-  rival === "Friend" ? model.match.side : "Ivory"
+  model.online !== null
+    ? model.online.side
+    : rival === "Friend"
+    ? model.match.side
+    : "Ivory"
 
 export const selectedPiece = (model: GameModel): Piece | undefined =>
   model.selected === null ? undefined : pieceById(model.match, model.selected)
@@ -286,16 +298,13 @@ const actionOf = (
   }
 }
 
-/**
- * Plays a step and moves everything the screen shows along with it. The events
- * come back too, for the sounds.
- */
-export const advance = (model: GameModel, step: Step): {
-  readonly model: GameModel
-  readonly events: ReadonlyArray<MatchEvent>
-} => {
+/** Moves everything the screen shows along with a step that has been played. */
+export const follow = (
+  model: GameModel,
+  step: Step,
+  { events, match, rolled }: Played & { readonly rolled: boolean }
+): GameModel => {
   const before = model.match
-  const { events, match, rolled } = playSeeded(before, step)
   let id = model.log[0]?.id ?? 0
   const said = events.flatMap((event): ReadonlyArray<LogEntry> => {
     const line = describe(match, event)
@@ -315,7 +324,7 @@ export const advance = (model: GameModel, step: Step): {
       piece !== undefined && piece.side === match.side && hasOrders(match, piece)
     )
 
-  const advanced: GameModel = {
+  return {
     ...model,
     match,
     book: record(model.book, match, events),
@@ -344,8 +353,22 @@ export const advance = (model: GameModel, step: Step): {
       ? model.substituteFirst
       : null
   }
-  return { model: advanced, events }
 }
+
+/** Plays a step with the match's own dice. The events are for the sounds. */
+export const advance = (model: GameModel, step: Step): {
+  readonly model: GameModel
+  readonly events: ReadonlyArray<MatchEvent>
+} => {
+  const played = playSeeded(model.match, step)
+  return { model: follow(model, step, played), events: played.events }
+}
+
+/** Moves on from a penalty that is being watched. */
+export const settleKick = (model: GameModel): GameModel =>
+  model.kick === null
+    ? model
+    : { ...follow(model, model.kick.step, model.kick.played), kick: null }
 
 export const undo = (model: GameModel): GameModel => {
   const before = model.past.at(-1)

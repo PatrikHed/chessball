@@ -8,8 +8,9 @@ import {
   holdsBall,
   isCheck
 } from "../../domain/Rules.ts"
-import { isRivalTurn, readyPieces, selectedPiece, targetAt } from "../state.ts"
+import { isLive, isRivalTurn, readyPieces, selectedPiece, targetAt } from "../state.ts"
 import { effectiveAim } from "../targets.ts"
+import { turnClock } from "./Online.ts"
 import { Glyph } from "./Icons.ts"
 import { titles } from "./Panel.ts"
 
@@ -20,7 +21,11 @@ export const scoreboard = GameDef.fragment((h, model: GameModel) => {
   const team = (name: "Ivory" | "Ebony") =>
     h.div.class("team", `team-${name.toLowerCase()}`, side === name && "is-up")
       .children(
-        h.span.class("team-name").children(name),
+        h.span.class("team-name").children(
+          name,
+          model.online?.side === name &&
+            h.span.class("team-you").children("You")
+        ),
         h.span.class("team-score").children(String(score[name])),
         kicksTaken &&
           h.span.class("team-pens").children(
@@ -42,6 +47,7 @@ export const scoreboard = GameDef.fragment((h, model: GameModel) => {
       h.div.class("clock").children(
         h.span.class("clock-minute").children(`${minute}′`),
         h.span(phase),
+        turnClock(h, model),
         career !== undefined &&
           h.span.class("clock-round").children(
             `Round ${career.round + 1}/${career.rounds}`
@@ -67,7 +73,8 @@ const prompt = (model: GameModel, rival: boolean): string => {
   const { match } = model
   const piece = selectedPiece(model)
   if (match.status._tag !== "Playing") return ""
-  if (rival) return "Ebony are thinking"
+  if (model.online !== null && !isLive(model)) return ""
+  if (rival) return `${match.side} are thinking`
   if (model.substituting) {
     return model.substituteFirst === null
       ? "Substitute: choose the first piece"
@@ -166,7 +173,12 @@ export const controls = GameDef.fragment((h, model: GameModel) => {
       : null,
     h.button.attrs({ type: "button", title: "Take back (U)" })
       .class("button button-quiet")
-      .disabled(rival || model.past.length === 0)
+      .disabled(
+        rival ||
+          (model.online === null
+            ? model.past.length === 0
+            : model.online.status?.canUndo !== true)
+      )
       .on("click", GameMessage.RequestedUndo()).children("Undo"),
     h.button.attrs({ type: "button", title: "End turn (E)" })
       .class("button button-primary", done && "is-due")

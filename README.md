@@ -6,7 +6,8 @@ Football on a chessboard, played in turns. Eight chess pieces a side run, pass
 and shoot along their own lines, and you command them the way you would a squad
 in Fire Emblem: pick a piece, see what it can do and at what odds, then commit.
 
-Play against the computer at three levels, or against a friend on one screen:
+Play against the computer at three levels, or against a friend, on one screen or
+online:
 **[chessball.rutdal.se](https://chessball.rutdal.se)**
 
 There is also a **career**: eight matches against rising opposition that gains
@@ -68,14 +69,37 @@ Click or tap an opponent to see where that piece can tackle after a run.
 | Esc | Let go of the piece |
 | ? | How to play |
 
+## Playing online
+
+Pick "A friend online" and send the link. Nobody needs an account. The match starts
+when your friend joins, and you kick off as Ivory. A rematch swaps who kicks off.
+
+- **Thirty seconds a turn.** The turn ends by itself when they are up. Penalties work
+  the same way, and a direction nobody picked is picked at random.
+- **Two minutes to come back.** Lose the connection or reload the page, and the same
+  link takes you back to your place. The turn clock keeps running meanwhile. After
+  two minutes the match is lost.
+- **Secret penalties.** Shooter and keeper pick at the same time, and neither sees
+  the other's choice first.
+
 ## Code
 
 | Path | Holds |
 | --- | --- |
 | `src/domain` | The game without a screen: board, pieces, match, rules, career upgrades, scorebook and the computer player |
 | `src/game` | The match as an Effect UI component: model, messages, update and views |
+| `src/online` | What the browser and server agree on, and the match room as pure functions |
+| `src/server/worker.ts` | The Cloudflare Worker, with one Durable Object per online match |
 | `src/App.ts` | The set-up screen, which mounts the match |
 | `scripts/simulate.ts` | Plays the computer against itself, for balancing |
+
+Online, the server plays the match with the same rules. The browser sends orders and
+shows what comes back, and only gets ahead of the server when no dice are involved.
+It never learns the seed: the room draws a new one for every order.
+
+`bun run dev` starts the site and, with `scripts/rooms.ts`, the real Worker in
+`workerd`. To play yourself, open the link in a private window, since a browser
+remembers its seat in a match.
 
 The dice are part of the match state, so the rules are pure functions and a seed
 replays the same match. `src/game/sounds.ts` decides which sounds an order makes and

@@ -179,11 +179,13 @@ const gloves = GameDef.fragment((h) =>
 )
 
 export const penalties = GameDef.fragment((h, model: GameModel) => {
-  const { kick, match } = model
+  const { kick, match, online } = model
   const { penalties, score, side } = match
   const kicking = isKicking(model)
   const friend = h.props.opponent === "Friend"
-  const humanShoots = friend || side === "Ivory"
+  const humanShoots = friend || side === (online?.side ?? "Ivory")
+  const picked = online?.status?.pick ?? null
+  const waiting = kicking || picked !== null
   const shooter = pieceById(match, penaltyShooterId(match, side))
   const keeper = pieceById(match, penaltyKeeperId(match, opponent(side)))
   const shooterName = shooter?.name ?? side
@@ -222,6 +224,8 @@ export const penalties = GameDef.fragment((h, model: GameModel) => {
 
   const instruction = kicking
     ? `${shooterName} shoots.`
+    : picked !== null
+    ? `You picked ${directionNames[picked]}. Waiting for your opponent.`
     : friend
     ? `${side} to shoot: pick left, center or right.`
     : humanShoots
@@ -268,12 +272,12 @@ export const penalties = GameDef.fragment((h, model: GameModel) => {
           h.button.key(direction).attrs({
             type: "button",
             // Not `disabled`, which would drop the keyboard's focus every kick.
-            "aria-disabled": kicking ? "true" : "false",
+            "aria-disabled": waiting ? "true" : "false",
             "aria-label": `${humanShoots ? "Shoot" : "Dive"} ${
               directionNames[direction]
             }`
           })
-            .class("penalty-choice")
+            .class("penalty-choice", picked === direction && "is-picked")
             .on("click", GameMessage.PickedPenaltyDirection({ direction }))
             .children(h.span.class("penalty-target").children(direction))
         )

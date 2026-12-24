@@ -1,9 +1,18 @@
-import { Component, Head } from "@effect/ui"
+import { Command, Component, Head, Subscription } from "@effect/ui"
 import { HtmlCommand, HtmlSubscription } from "@effect/ui/html"
-import { Layer } from "effect"
+import { Clock, Effect, Layer, Schema, Stream } from "effect"
 import { HEIGHT, sameTile, WIDTH } from "../domain/Board.ts"
 import { matchWinner } from "../domain/Match.ts"
-import { canClear, canRally, isDown, pieceById, Step } from "../domain/Rules.ts"
+import {
+  canClear,
+  canRally,
+  isDown,
+  outcomesOf,
+  pieceById,
+  playSeeded,
+  Step
+} from "../domain/Rules.ts"
+import { ClientMessage, restarter } from "../online/Protocol.ts"
 import {
   type Direction,
   GameDef,
@@ -11,16 +20,22 @@ import {
   GameMessage,
   PitchRef
 } from "./GameDef.ts"
+import { inviteLink } from "./invite.ts"
+import { MatchLink, SendToRoom } from "./MatchLink.ts"
+import { hear, startOnline } from "./online.ts"
 import { isKicking, WatchKick } from "./penalty.ts"
 import { ChooseRivalOrder, RivalPlayer } from "./RivalPlayer.ts"
 import { type Cue, cuesFor, PlaySounds, StopSounds } from "./sounds.ts"
 import {
   advance,
+  follow,
+  isLive,
   isRivalTurn,
   pieceAt,
   readyPieces,
   rivalPause,
   selectedPiece,
+  settleKick,
   startGame,
   targetAt,
   undo,
@@ -51,7 +66,8 @@ const focusPitch = HtmlCommand.focus(
 /** Asks the computer for its next order, when the next order is its to give. */
 const askRival = GameDef.update(($) => {
   const { opponent } = $.props
-  return opponent !== "Friend" && isRivalTurn($.model, opponent)
+  return opponent !== "Friend" && opponent !== "Online" &&
+      isRivalTurn($.model, opponent)
     ? $.run(
       ChooseRivalOrder.make({
         match: $.model.match,
@@ -72,8 +88,61 @@ const sound = (cues: ReadonlyArray<Cue>) =>
 const selectSound = sound([{ sound: "Select", at: 0 }])
 const kickOffCues: ReadonlyArray<Cue> = [{ sound: "Whistle", at: 0 }]
 
+const sendToRoom = (message: ClientMessage) => SendToRoom.make({ message })
+
+export const CopyLink = Command.make(
+  "CopyLink",
+  { args: { link: Schema.String } },
+  ({ link }) =>
+    Effect.tryPromise(() => navigator.clipboard.writeText(link)).pipe(
+      Effect.match({
+        onSuccess: () => GameMessage.SucceededCopyLink(),
+        // The link is on screen, selected by a click, to be copied by hand.
+        onFailure: () => Component.noop
+      })
+    )
+)
+
+export const Reload = Command.make(
+  "Reload",
+  {},
+  () => Effect.sync(() => window.location.reload()).pipe(Effect.as(Component.noop))
+)
+
+/**
+ * Asks the room to play a step. When no dice decide it, the outcome is certain
+ * and shows at once. Otherwise the board waits for the room to roll.
+ */
+const askRoom = (step: Step) =>
+  GameDef.update(($) => {
+    const { match, online } = $.model
+    if (
+      online === null || online.status === null || online.pending !== null ||
+      !isLive($.model)
+    ) return $.evolve({ dragging: null })
+    const [certain, another] = outcomesOf(match, step)
+    const foreseen = certain !== undefined && another === undefined
+    const model = foreseen
+      ? follow($.model, step, { ...certain, rolled: false })
+      : { ...$.model, dragging: null }
+    return $.combine(
+      ($) => $.set({ ...model, online: { ...online, pending: { foreseen } } }),
+      foreseen
+        ? sound(cuesFor({
+          step,
+          events: certain.events,
+          action: model.action,
+          match: model.match,
+          opponent: $.props.opponent,
+          side: online.side
+        }))
+        : ($) => $.model
+    ).run(sendToRoom(ClientMessage.Order({ seq: online.status.seq, step })))
+  })
+
 const playing = (step: Step) =>
   GameDef.update(($) => {
+    if ($.model.online !== null) return $.combine(askRoom(step))
     const { events, model } = advance($.model, step)
     return $.combine(
       ($) => $.set(model),
@@ -91,19 +160,46 @@ const playing = (step: Step) =>
 /** Shows a penalty being taken. The match itself moves on in `KickSettled`. */
 const takePenalty = (step: Step) =>
   GameDef.update(($) => {
-    const { events, model } = advance($.model, step)
-    const result = model.match.penalties.kicks.at(-1)
+    const played = playSeeded($.model.match, step)
+    const result = played.match.penalties.kicks.at(-1)
     return result === undefined ? $.model : $.combine(
-      ($) => $.evolve({ kick: { step, result } }),
+      ($) => $.evolve({ kick: { step, result, played } }),
       sound(cuesFor({
         step,
-        events,
+        events: played.events,
         action: null,
-        match: model.match,
+        match: played.match,
         opponent: $.props.opponent
       }))
     ).run(WatchKick.make())
   })
+
+const receivedUpdate = GameDef.update("ReceivedUpdate", ($, { at, update }) => {
+  const { online } = $.model
+  if (online === null) return $.model
+  const { kickedOff, model, shown } = hear($.model, online, update, at)
+  const { phase, result } = update.status
+  // A match can end off the board, and then no whistle says so.
+  const forfeited = online.status?.phase === "Playing" && phase === "Over" &&
+    result !== null && result.reason !== "Played"
+  const step = $.combine(
+    ($) => $.set(model),
+    kickedOff
+      ? sound(kickOffCues)
+      : forfeited
+      ? sound([{ sound: result.winner === online.side ? "Win" : "Lose", at: 0 }])
+      : shown !== null
+      ? sound(cuesFor({
+        ...shown,
+        action: model.kick === null ? model.action : null,
+        match: update.match,
+        opponent: $.props.opponent,
+        side: online.side
+      }))
+      : ($) => $.model
+  )
+  return shown?.step._tag === "Penalty" ? step.run(WatchKick.make()) : step
+})
 
 /**
  * The player's choice of a square, from a click, a tap or Enter. It plays what
@@ -213,6 +309,9 @@ const releaseOnTile = GameDef.update("ReleasedOnTile", ($, { tile }) => {
 /** The game without its rival, so that a test can provide a scripted one. */
 export const GameNoDeps = GameDef.make({
   init: ($) => {
+    if ($.props.seat !== undefined) {
+      return $.set(startOnline($.props.seat)).run(focusPitch)
+    }
     const start = $.set(startGame({
       pace: $.props.pace,
       seed: $.props.seed,
@@ -287,6 +386,17 @@ export const GameNoDeps = GameDef.make({
       if (
         match.status._tag !== "Penalties" || isKicking($.model)
       ) return $.model
+      const { online } = $.model
+      if (online !== null) {
+        const { status } = online
+        return status === null || status.pick !== null || !isLive($.model)
+          ? $.model
+          : $.evolve({
+            online: { ...online, status: { ...status, pick: direction } }
+          }).run(sendToRoom(
+            ClientMessage.PickPenalty({ seq: status.seq, direction })
+          ))
+      }
       const shoots = $.props.opponent === "Friend" || match.side === "Ivory"
       return $.combine(takePenalty(
         Step.Penalty(
@@ -296,12 +406,7 @@ export const GameNoDeps = GameDef.make({
         )
       ))
     },
-    KickSettled: ($) => {
-      const { kick } = $.model
-      return kick === null
-        ? $.model
-        : $.set({ ...advance($.model, kick.step).model, kick: null })
-    },
+    KickSettled: ($) => $.set(settleKick($.model)),
     RequestedAimSwap: ($) => {
       const piece = selectedPiece($.model)
       return piece === undefined ? $.model : $.evolve({
@@ -310,10 +415,21 @@ export const GameNoDeps = GameDef.make({
           : "Run"
       })
     },
-    RequestedUndo: ($) =>
-      $.model.past.length === 0
+    RequestedUndo: ($) => {
+      const { online } = $.model
+      if (online !== null) {
+        return online.status?.canUndo !== true || online.pending !== null ||
+            !isLive($.model)
+          ? $.model
+          : $.combine(
+            ($) => $.evolve({ online: { ...online, pending: { foreseen: false } } }),
+            selectSound
+          ).run(sendToRoom(ClientMessage.Undo({ seq: online.status.seq })))
+      }
+      return $.model.past.length === 0
         ? $.model
-        : $.combine(($) => $.set(undo($.model)), selectSound),
+        : $.combine(($) => $.set(undo($.model)), selectSound)
+    },
     RequestedEndTurn: ($) =>
       $.model.match.status._tag !== "Playing" ||
         isRivalTurn($.model, $.props.opponent)
@@ -351,7 +467,18 @@ export const GameNoDeps = GameDef.make({
       return $.combine(playing(Step.Clear({ id, to: null })))
     },
     RequestedRestart: ($) => {
-      const { match } = $.model
+      const { match, online } = $.model
+      if (online !== null) {
+        const { status } = online
+        if (status?.phase === "Over") {
+          return status.wantsRematch || !online.connected ? $.model : $.evolve({
+            online: { ...online, status: { ...status, wantsRematch: true } }
+          }).run(sendToRoom(ClientMessage.Rematch()))
+        }
+        return restarter(match) === online.side
+          ? $.combine(playing(Step.Resume())).run(focusPitch)
+          : $.model
+      }
       switch (match.status._tag) {
         case "Playing":
           return $.model
@@ -381,12 +508,77 @@ export const GameNoDeps = GameDef.make({
       ),
     OpenedRules: ($) => $.evolve({ showRules: true }),
     ClosedRules: ($) => $.evolve({ showRules: false }),
-    ClickedLeave: ($) => $.emit(GameEvents.Left()),
+    ClickedLeave: ($) => {
+      const { online } = $.model
+      // Another tab has the match now, and leaving it isn't up to this one.
+      if (online?.refused === "Replaced") return $.model
+      if (online === null || !online.connected) return $.emit(GameEvents.Left())
+      return online.status?.phase === "Playing"
+        ? $.evolve({ online: { ...online, leaving: true } })
+        : online.status?.phase === "Waiting"
+        // The room closes, which `RefusedByRoom` hears.
+        ? $.evolve({ online: { ...online, leaving: true } })
+          .run(sendToRoom(ClientMessage.Resign()))
+        : $.emit(GameEvents.Left())
+    },
+    ClickedResign: ($) => {
+      const { online } = $.model
+      return online === null
+        ? $.model
+        : $.evolve({ online: { ...online, leaving: false } })
+          .run(sendToRoom(ClientMessage.Resign()))
+    },
+    ClickedPlayOn: ($) => {
+      const { online } = $.model
+      return online === null
+        ? $.model
+        : $.evolve({ online: { ...online, leaving: false } }).run(focusPitch)
+    },
+    ClickedCopyLink: ($) =>
+      $.model.online === null
+        ? $.model
+        : $.run(CopyLink.make({ link: inviteLink($.model.online.code) })),
+    SucceededCopyLink: ($) =>
+      $.model.online === null
+        ? $.model
+        : $.evolve({ online: { ...$.model.online, copied: true } }),
+    ClickedReload: ($) => $.run(Reload.make()),
+    ReceivedUpdate: receivedUpdate,
+    LostRoom: ($) =>
+      $.model.online === null
+        ? $.model
+        : $.evolve({ online: { ...$.model.online, connected: false } }),
+    RefusedByRoom: ($, { reason }) => {
+      const { online } = $.model
+      if (online === null) return $.model
+      return online.leaving && reason === "Gone"
+        ? $.emit(GameEvents.Left())
+        : $.evolve({ online: { ...online, connected: false, refused: reason } })
+    },
+    Ticked: ($, { now }) =>
+      $.model.online === null
+        ? $.model
+        : $.evolve({ online: { ...$.model.online, now } }),
     ChoseRivalOrder: ($, { step }) => $.combine(playing(step)),
     CompletedFocusPitch: ($) => $.model
   },
 
-  subscriptions: ({ model }) => [
+  subscriptions: ({ model, props }) => [
+    props.seat !== undefined &&
+    Subscription.make(
+      "room",
+      [props.seat.code, props.seat.token],
+      ([code, token]) =>
+        Stream.unwrap(Effect.map(MatchLink, (link) => link.open({ code, token })))
+    ),
+    (model.online?.deadline ?? model.online?.awayUntil ?? null) !== null &&
+    Subscription.make(
+      "clock",
+      Stream.tick("1 second").pipe(
+        Stream.mapEffect(() => Clock.currentTimeMillis),
+        Stream.map((now) => GameMessage.Ticked({ now }))
+      )
+    ),
     // A square hears a release on it first. These catch one anywhere else.
     model.dragging !== null &&
     HtmlSubscription.onDocument("pointerup", GameMessage.CancelledDrag()),
@@ -422,6 +614,9 @@ export const GameNoDeps = GameDef.make({
 
 export const Game = GameNoDeps.pipe(
   Component.provide(
-    ChooseRivalOrder.layer.pipe(Layer.provide(RivalPlayer.layer))
+    Layer.mergeAll(
+      ChooseRivalOrder.layer.pipe(Layer.provide(RivalPlayer.layer)),
+      SendToRoom.layer.pipe(Layer.provideMerge(MatchLink.layer))
+    )
   )
 )

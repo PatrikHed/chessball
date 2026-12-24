@@ -92,6 +92,7 @@ button:disabled { cursor: default; }
 .setup-lead { max-width: 34rem; font-size: 1.15rem; color: var(--haze); text-wrap: pretty; }
 .setup legend { margin-bottom: 0.6rem; font: 600 1.35rem var(--display); }
 .choices { display: grid; grid-template-columns: repeat(2, 1fr); gap: 0.6rem; }
+.choices-opponent > :last-child:nth-child(odd) { grid-column: 1 / -1; }
 .choices-pace { grid-template-columns: repeat(3, 1fr); }
 .choice {
   display: grid;
@@ -111,6 +112,9 @@ button:disabled { cursor: default; }
 .setup-career-blurb { max-width: 34rem; color: var(--haze); text-wrap: pretty; }
 .career-save { display: grid; gap: 0.75rem; }
 .career-save-text { color: var(--haze); }
+.setup-problem { color: #ff9a8e; }
+.setup-problem:empty { display: none; }
+.setup-kick-off { display: grid; gap: 0.75rem; justify-items: start; }
 .setup-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; }
 
 /* Match layout ------------------------------------------------------------ */
@@ -135,6 +139,9 @@ button:disabled { cursor: default; }
 .team-ebony.is-up { border-color: var(--ebony-base); }
 .clock { display: grid; place-content: center; min-width: 5rem; text-align: center; font-size: 0.95rem; line-height: 1.1; color: var(--haze); }
 .clock-minute { font-size: 1.4rem; font-weight: 700; color: var(--chalk); font-variant-numeric: tabular-nums; }
+.turn-clock { font: 700 1.2rem var(--display); color: var(--chalk); font-variant-numeric: tabular-nums; }
+.turn-clock.is-low { color: var(--danger); }
+.team-you { margin-left: 0.4rem; padding: 0 0.35rem; border-radius: 4px; background: var(--line); font-size: 0.8rem; vertical-align: middle; }
 .clock-round { font-size: 0.7rem; color: var(--haze); }
 
 /* Pitch. Every square, piece and the ball sit at --x, --y; --col and --row
@@ -530,6 +537,27 @@ button:disabled { cursor: default; }
 .break-score { font: 600 clamp(1.5rem, 4cqw, 2.4rem) / 1.1 var(--display); font-variant-numeric: tabular-nums; }
 .break-actions { display: flex; gap: 0.6rem; margin-top: 0.8rem; }
 .break-detail { color: var(--haze); }
+.break-online { animation-delay: 0ms; }
+.break-online p { max-width: 34rem; text-wrap: pretty; }
+.break-rematch { display: grid; justify-items: center; }
+.break-rematch .break-detail { min-height: 1.5em; }
+.invite { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.6rem; width: 100%; margin: 0.6rem 0; }
+.invite-link { flex: 1 1 16rem; min-width: 0; padding: 0.6rem 0.8rem; border: 1px solid var(--line); border-radius: 8px; background: var(--night); color: var(--chalk); font: inherit; user-select: all; }
+.connection-notice {
+  position: absolute;
+  top: 0.6rem;
+  left: 50%;
+  z-index: 7;
+  width: max-content;
+  max-width: 92%;
+  padding: 0.4rem 0.9rem;
+  border-radius: 8px;
+  background: var(--night);
+  box-shadow: inset 0 0 0 1px var(--gold);
+  text-align: center;
+  translate: -50% 0;
+  pointer-events: none;
+}
 
 /* Penalties, seen from behind the taker. Everything in the scene is placed on the
    1000 × 647 canvas that views/Penalties.ts draws, in units of --u. The delays
@@ -668,6 +696,8 @@ button:disabled { cursor: default; }
 .penalty-choice:hover .penalty-target { background: #ffdb75; }
 .penalty-choice[aria-disabled="true"] { background: none; box-shadow: none; cursor: default; }
 .penalty-choice[aria-disabled="true"] .penalty-target { opacity: 0; }
+.penalty-choice.is-picked { box-shadow: inset 0 0 0 3px var(--gold); }
+.penalty-choice.is-picked .penalty-target { opacity: 1; }
 
 .penalty-banner {
   position: absolute;

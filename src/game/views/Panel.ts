@@ -1,6 +1,7 @@
 import type { Html } from "@effect/ui/html"
 import { forward, type Side } from "../../domain/Board.ts"
 import { abilityNames, abilityTexts, rangeKeys, rangeNames } from "../../domain/Career.ts"
+import { managerOf } from "../../domain/Managers.ts"
 import type { Match } from "../../domain/Match.ts"
 import {
   type Form,
@@ -336,7 +337,16 @@ export const panel = GameDef.fragment((h, model: GameModel) => {
             h.li.key(String(entry.id)).class(`log-${entry.tone}`).children(
               h.span.class("log-minute", `is-${entry.side.toLowerCase()}`)
                 .children(`${entry.minute}′`),
-              h.span(entry.text)
+              h.span.class("log-text").children(
+                entry.tone === "rival" && h.props.manager !== undefined
+                  ? [
+                    h.span.class("log-speaker").children(
+                      `${managerOf(h.props.manager).shortName}: `
+                    ),
+                    entry.text
+                  ]
+                  : entry.text
+              )
             )
           )
         )

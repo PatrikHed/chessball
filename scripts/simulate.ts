@@ -1,17 +1,22 @@
 /**
  * Plays whole matches between two computer sides and prints the numbers that
  * say whether the rules are in balance.
- * `bun run simulate [matches] [ivory] [ebony] [ivory upgrades] [ebony upgrades]`
+ * `bun run simulate [matches] [ivory] [ebony] [ivory upgrades] [ebony upgrades] [ivory manager] [ebony manager]`
  */
 import { Schema } from "effect"
 import { opponentSetup } from "../src/domain/Career.ts"
+import { ManagerId, managerOf } from "../src/domain/Managers.ts"
 import { matchWinner, type Match, newMatch, ORDERS_PER_TURN } from "../src/domain/Match.ts"
-import { chooseOrder, Level } from "../src/domain/Rival.ts"
+import { chooseOrder, Level, type Style } from "../src/domain/Rival.ts"
 import { playSeeded, Step } from "../src/domain/Rules.ts"
 
-const [count = "20", ivory = "Professional", ebony = "Professional", ivoryUpgrades = "0", ebonyUpgrades = "0"] = process.argv.slice(2)
+const [count = "20", ivory = "Professional", ebony = "Professional", ivoryUpgrades = "0", ebonyUpgrades = "0", ivoryManager = "-", ebonyManager = "-"] = process.argv.slice(2)
 const level = Schema.decodeUnknownSync(Level)
 const levels = { Ivory: level(ivory), Ebony: level(ebony) }
+const manager = Schema.decodeUnknownSync(ManagerId)
+const styleOf = (given: string): Style | undefined =>
+  given === "-" ? undefined : managerOf(manager(given)).style
+const styles = { Ivory: styleOf(ivoryManager), Ebony: styleOf(ebonyManager) }
 const upgradeCount = (given: string): number => {
   const rounds = Number(given)
   if (!Number.isInteger(rounds) || rounds < 0) throw new Error(`Not a number of upgrades: ${given}`)
@@ -45,7 +50,7 @@ for (let game = 0; game < Number(count); game++) {
     let step: Step = Step.Resume()
     if (match.status._tag === "Playing") {
       const start = performance.now()
-      step = chooseOrder(match, levels[match.side], random)
+      step = chooseOrder(match, levels[match.side], random, styles[match.side])
       const took = performance.now() - start
       slowest = Math.max(slowest, took)
       spent += took

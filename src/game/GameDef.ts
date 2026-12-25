@@ -4,7 +4,9 @@ import { Schema } from "effect"
 import { Side, Tile } from "../domain/Board.ts"
 import { Match, Pace, PenaltyDirection, PenaltyKick } from "../domain/Match.ts"
 import { Piece } from "../domain/Piece.ts"
+import { ManagerId } from "../domain/Managers.ts"
 import { Level } from "../domain/Rival.ts"
+import { RivalryRecord } from "../domain/Rivalry.ts"
 import { MatchEvent, Step } from "../domain/Rules.ts"
 import { Scorebook, Tallies } from "../domain/Scorebook.ts"
 import {
@@ -37,6 +39,10 @@ export const GameProps = Schema.Struct({
   seed: Schema.Number,
   muted: Schema.Boolean,
   career: Schema.optionalKey(CareerProps),
+  /** The named Ebony manager, when one is in the dugout. */
+  manager: Schema.optionalKey(ManagerId),
+  /** How earlier meetings with that manager went. */
+  record: Schema.optionalKey(RivalryRecord),
   /** This player's place in an online match. */
   seat: Schema.optionalKey(Seat)
 })
@@ -70,7 +76,7 @@ const LogEntry = Schema.Struct({
   minute: Schema.Number,
   side: Side,
   text: Schema.String,
-  tone: Schema.Literals(["plain", "clash", "goal", "whistle"])
+  tone: Schema.Literals(["plain", "clash", "goal", "whistle", "rival"])
 })
 export type LogEntry = typeof LogEntry.Type
 
@@ -169,6 +175,8 @@ export const GameModel = Schema.Struct({
   /** `null` when everyone plays on this screen. */
   online: Schema.NullOr(Online),
   showRules: Schema.Boolean,
+  /** The pre-match scouting report is still on show. */
+  briefing: Schema.Boolean,
   substituting: Schema.Boolean,
   substituteFirst: Schema.NullOr(Schema.String)
 })
@@ -197,6 +205,7 @@ export const GameMessage = UiSchema.TaggedEnum({
   RequestedSubstitute: {},
   RequestedRally: { id: Schema.String },
   RequestedClear: { id: Schema.String },
+  DismissedBriefing: {},
   ToggledSound: {},
   OpenedRules: {},
   ClosedRules: {},
@@ -217,6 +226,12 @@ export const GameMessage = UiSchema.TaggedEnum({
 export const GameEvents = UiSchema.TaggedEnum({
   Left: {},
   CareerFinished: { won: Schema.Boolean, tallies: Tallies },
+  RivalrySettled: {
+    manager: ManagerId,
+    won: Schema.Boolean,
+    goalsFor: Schema.Number,
+    goalsAgainst: Schema.Number
+  },
   /** Whoever mounts the match remembers the choice and passes it as `muted`. */
   ToggledSound: {}
 })

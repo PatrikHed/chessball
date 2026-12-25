@@ -157,12 +157,31 @@ const shape = (match: Match, side: Side, ball: Tile): number => {
   return total
 }
 
+/** The weights the computer scores positions with. */
+export interface Tactics {
+  readonly possession: number
+  readonly upfield: number
+  readonly threat: number
+  readonly openings: number
+  readonly risk: number
+  readonly shape: number
+  readonly unmarked: number
+  readonly press: number
+  readonly cover: number
+  readonly dodge: number
+}
+
+export type TacticName = keyof Tactics
+
+/** Multipliers on the base weights. A weight left out stays as it is. */
+export type Style = Partial<Record<TacticName, number>>
+
 /**
  * Settled by playing variants against each other a few dozen matches at a
  * time. `threat` has to stay well under what a shot is worth, or the rival
  * would rather admire a chance than take it.
  */
-const weights = {
+const weights: Tactics = {
   possession: 3,
   upfield: 22,
   threat: 12,
@@ -174,6 +193,21 @@ const weights = {
   cover: 0.8,
   dodge: 4
 }
+
+export const tacticsFor = (style?: Style): Tactics => ({
+  possession: weights.possession * (style?.possession ?? 1),
+  upfield: weights.upfield * (style?.upfield ?? 1),
+  threat: weights.threat * (style?.threat ?? 1),
+  openings: weights.openings * (style?.openings ?? 1),
+  risk: weights.risk * (style?.risk ?? 1),
+  shape: weights.shape * (style?.shape ?? 1),
+  unmarked: weights.unmarked * (style?.unmarked ?? 1),
+  press: weights.press * (style?.press ?? 1),
+  cover: weights.cover * (style?.cover ?? 1),
+  dodge: weights.dodge * (style?.dodge ?? 1)
+})
+
+const baseTactics = tacticsFor()
 
 /**
  * The crowding a side gets without trying. Counting only what is above it keeps
@@ -188,14 +222,19 @@ const LOOSE_PRESS = 2.5
 const FULL_PRESS = 4
 
 /** What having the ball is worth, `upfield` from 0 (own line) to 1. */
-const possession = (upfield: number): number =>
-  weights.possession + weights.upfield * upfield * upfield
+const possession = (upfield: number, tactics: Tactics): number =>
+  tactics.possession + tactics.upfield * upfield * upfield
 
 /** What an attack is worth to the side on the ball when it has the next turn. */
-const attack = (match: Match, grid: Grid, carrier: Piece): number =>
-  possession(progress(carrier.side, carrier.tile.x)) +
-  weights.threat * threat(match, grid, carrier) +
-  weights.openings * openings(match, grid, carrier.side)
+const attack = (
+  match: Match,
+  grid: Grid,
+  carrier: Piece,
+  tactics: Tactics
+): number =>
+  possession(progress(carrier.side, carrier.tile.x), tactics) +
+  tactics.threat * threat(match, grid, carrier) +
+  tactics.openings * openings(match, grid, carrier.side)
 
 /**
  * How closely a side has crowded the ball. Without it nobody goes near a
@@ -224,28 +263,32 @@ const reaches = (match: Match, grid: Grid, side: Side, tile: Tile): boolean =>
  * How good it is for `me` to end the turn here, with the other side to move. A
  * goal is worth 100. Looking further ahead is the search's job.
  */
-export const valueOf = (match: Match, me: Side): number => {
+export const valueOf = (
+  match: Match,
+  me: Side,
+  tactics: Tactics = baseTactics
+): number => {
   if (match.status._tag === "Scored") {
     return match.status.side === me ? 100 : -100
   }
   const them = opponent(me)
   const grid = gridOf(match)
   const ball = ballTile(match)
-  const value = -weights.shape * shape(match, me, ball)
+  const value = -tactics.shape * shape(match, me, ball)
 
   const carrier = carrierOf(match)
   if (carrier === undefined) {
     if (reaches(match, grid, them, ball)) {
-      return value - possession(progress(them, ball.x))
+      return value - possession(progress(them, ball.x), tactics)
     }
     return value + (reaches(match, grid, me, ball) ? 0.3 : 0) *
-        possession(progress(me, ball.x))
+        possession(progress(me, ball.x), tactics)
   }
 
   if (carrier.side === me) {
-    const risk = canBeTackled(match, grid, carrier) ? weights.risk : 0
+    const risk = canBeTackled(match, grid, carrier) ? tactics.risk : 0
     // Losing it costs no more than the attack: a tackle can win it straight back.
-    return value + (1 - risk) * attack(match, grid, carrier)
+    return value + (1 - risk) * attack(match, grid, carrier, tactics)
   }
 
   let open = 0
@@ -260,11 +303,11 @@ export const valueOf = (match: Match, me: Side): number => {
   // progress. Without this nobody tries, and it can sit on the ball for good.
   // Garrincha gets the dodge back every turn, so there is nothing to use up.
   const dodge = canDodge(carrier) && !hasAbility(carrier, "Garrincha")
-    ? weights.dodge
+    ? tactics.dodge
     : 0
-  return value - dodge - attack(match, grid, carrier) -
-    weights.unmarked * open + weights.cover * cover(match, me, ball) +
-    weights.press *
+  return value - dodge - attack(match, grid, carrier, tactics) -
+    tactics.unmarked * open + tactics.cover * cover(match, me, ball) +
+    tactics.press *
       (Math.min(FULL_PRESS, closing(match, me, ball)) - LOOSE_PRESS)
 }
 
@@ -332,7 +375,8 @@ const extend = (
   step: Step,
   from: { readonly likely: number; readonly banked: number; readonly first: Step },
   me: Side,
-  blur: () => number
+  blur: () => number,
+  tactics: Tactics
 ): Line => {
   const outcomes = outcomesOf(match, step)
   const intended = outcomes.find((outcome) => cameOff(outcome, me)) ??
@@ -340,7 +384,8 @@ const extend = (
   let banked = from.banked
   for (const outcome of outcomes) {
     if (outcome === intended) continue
-    banked += from.likely * outcome.probability * valueOf(outcome.match, me)
+    banked += from.likely * outcome.probability *
+      valueOf(outcome.match, me, tactics)
   }
   const likely = from.likely * intended.probability
   return {
@@ -348,7 +393,7 @@ const extend = (
     match: intended.match,
     likely,
     banked,
-    value: banked + likely * valueOf(intended.match, me) + blur(),
+    value: banked + likely * valueOf(intended.match, me, tactics) + blur(),
     onBall: isOnBall(match, intended.match, step)
   }
 }
@@ -410,10 +455,12 @@ const shortlist = (
 export const chooseOrder = (
   match: Match,
   level: Level,
-  random: () => number
+  random: () => number,
+  style?: Style
 ): Step => {
   const me = match.side
   const skill = skills[level]
+  const tactics = tacticsFor(style)
   const blur = () => (random() - 0.5) * skill.blur
   const start = { likely: 1, banked: 0 }
 
@@ -426,7 +473,7 @@ export const chooseOrder = (
   if (clear !== undefined && clears.length === 1) return clear
 
   let best = clear === undefined
-    ? { first: Step.EndTurn() as Step, value: valueOf(match, me) }
+    ? { first: Step.EndTurn() as Step, value: valueOf(match, me, tactics) }
     : { first: clear, value: -Infinity }
   const consider = (lines: ReadonlyArray<Line>) => {
     for (const line of lines) if (line.value > best.value) best = line
@@ -434,7 +481,7 @@ export const chooseOrder = (
 
   let lines = shortlist(
     (clear === undefined ? orders : clears).map((step) =>
-      extend(match, step, { ...start, first: step }, me, blur)
+      extend(match, step, { ...start, first: step }, me, blur, tactics)
     ),
     skill.width
   )
@@ -443,7 +490,7 @@ export const chooseOrder = (
     const next = lines.flatMap((line) =>
       line.match.side === me && line.match.status._tag === "Playing"
         ? ordersFor(line.match).map((step) =>
-          extend(line.match, step, line, me, blur)
+          extend(line.match, step, line, me, blur, tactics)
         )
         : []
     )

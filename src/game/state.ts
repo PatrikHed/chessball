@@ -1,5 +1,6 @@
 import { sameTile, type Side, type Tile } from "../domain/Board.ts"
 import { type Match, newMatch, ORDERS_PER_TURN } from "../domain/Match.ts"
+import { lineFor, type ManagerId, reactionFor } from "../domain/Managers.ts"
 import { hasAbility, type Piece } from "../domain/Piece.ts"
 import {
   holdsBall,
@@ -33,6 +34,7 @@ export const startGame = (options: {
   readonly substitution?: boolean
   readonly opponentSquad?: ReadonlyArray<Piece>
   readonly opponentOrders?: number
+  readonly briefing?: boolean
 }): GameModel => ({
   match: newMatch({
     seed: options.seed,
@@ -58,6 +60,7 @@ export const startGame = (options: {
   kick: null,
   online: null,
   showRules: false,
+  briefing: options.briefing === true,
   substituting: false,
   substituteFirst: null
 })
@@ -302,16 +305,29 @@ const actionOf = (
 export const follow = (
   model: GameModel,
   step: Step,
-  { events, match, rolled }: Played & { readonly rolled: boolean }
+  { events, match, rolled }: Played & { readonly rolled: boolean },
+  manager?: ManagerId
 ): GameModel => {
   const before = model.match
   let id = model.log[0]?.id ?? 0
-  const said = events.flatMap((event): ReadonlyArray<LogEntry> => {
+  const said: Array<LogEntry> = events.flatMap((event): ReadonlyArray<LogEntry> => {
     const line = describe(match, event)
     return line === null
       ? []
       : [{ ...line, id: ++id, minute: before.minute, side: before.side }]
   })
+  const moment = manager === undefined
+    ? null
+    : reactionFor(match, events)
+  if (manager !== undefined && moment !== null) {
+    said.push({
+      id: ++id,
+      minute: before.minute,
+      side: "Ebony",
+      text: lineFor(manager, moment),
+      tone: "rival"
+    })
+  }
   const sameTurn = match.turn === before.turn && match.status === before.status
 
   // After a pass the receiver is usually next. Otherwise stay on this piece
@@ -336,7 +352,7 @@ export const follow = (
       ? [...model.past, { match: before, book: model.book }]
       : [],
     log: [...said.toReversed(), ...model.log].slice(0, LOG_LENGTH),
-    headline: said.findLast(({ tone }) => tone !== "plain") ??
+    headline: said.findLast(({ tone }) => tone !== "plain" && tone !== "rival") ??
       (events.some(({ _tag }) => _tag === "StartedTurn") ? model.headline : null),
     action: actionOf(
       before,
@@ -356,19 +372,26 @@ export const follow = (
 }
 
 /** Plays a step with the match's own dice. The events are for the sounds. */
-export const advance = (model: GameModel, step: Step): {
+export const advance = (
+  model: GameModel,
+  step: Step,
+  manager?: ManagerId
+): {
   readonly model: GameModel
   readonly events: ReadonlyArray<MatchEvent>
 } => {
   const played = playSeeded(model.match, step)
-  return { model: follow(model, step, played), events: played.events }
+  return { model: follow(model, step, played, manager), events: played.events }
 }
 
 /** Moves on from a penalty that is being watched. */
-export const settleKick = (model: GameModel): GameModel =>
+export const settleKick = (model: GameModel, manager?: ManagerId): GameModel =>
   model.kick === null
     ? model
-    : { ...follow(model, model.kick.step, model.kick.played), kick: null }
+    : {
+      ...follow(model, model.kick.step, model.kick.played, manager),
+      kick: null
+    }
 
 export const undo = (model: GameModel): GameModel => {
   const before = model.past.at(-1)

@@ -3,7 +3,8 @@ import { HtmlCommand } from "@effect/ui/html"
 import { Story } from "@effect/ui/testing"
 import { expect, test } from "bun:test"
 import { Effect, type Scope } from "effect"
-import { Status } from "../src/domain/Match.ts"
+import { managerOf } from "../src/domain/Managers.ts"
+import { matchWinner, Status } from "../src/domain/Match.ts"
 import { carrierOf, MatchEvent, pieceById, Step } from "../src/domain/Rules.ts"
 import { lineUp, type Piece } from "../src/domain/Piece.ts"
 import { GameNoDeps } from "../src/game/Game.ts"
@@ -432,3 +433,161 @@ test("the final whistle is followed by the result, from the player's side", () =
   expect(ending("Ebony", "Amateur")).toEqual(["FullTime", "Lose"])
   expect(ending("Ebony", "Friend")).toEqual(["FullTime", "Win"])
 })
+
+test("a named rival opens with a scouting report and takes the field once dismissed", () =>
+  run(Effect.gen(function*() {
+    const story = yield* Story.make(GameNoDeps, {
+      opponent: "Professional",
+      pace: "Rapid",
+      seed: 5,
+      muted: true,
+      manager: "IvoKestrel"
+    }).pipe(
+      Effect.map((story) => story.resolve(HtmlCommand.Focus, { found: true }))
+    )
+    expect(story.model.briefing).toBe(true)
+    story.send(click(7, 5))
+    expect(story.model.selected).toBeNull()
+    story.send(GameMessage.RequestedEndTurn())
+    expect(story.model.match.turn).toBe(0)
+    story.send(GameMessage.DismissedBriefing())
+    expect(story.model.briefing).toBe(false)
+    story.send(click(7, 5))
+    expect(story.model.selected).toBe("Ivory/striker")
+    story.send(GameMessage.RequestedEndTurn()).keepPending(ChooseRivalOrder)
+      .resolve(
+        ChooseRivalOrder,
+        GameMessage.ChoseRivalOrder({ step: Step.EndTurn() })
+      )
+    expect(story.model.match).toMatchObject({ side: "Ivory", turn: 2 })
+  })))
+
+test("the rival manager speaks in the commentary without stealing the headline", () => {
+  const base = startGame({ seed: 1, pace: "Blitz", briefing: false })
+  const manager = managerOf("PimOkafor")
+  const half = advance({
+    ...base,
+    match: { ...base.match, minute: 40 }
+  }, Step.EndTurn(), manager.id)
+  expect(half.model.match.status._tag).toBe("HalfTime")
+  expect(half.model.log[0]).toMatchObject({
+    tone: "rival",
+    side: "Ebony",
+    text: manager.lines.HalfTimeLevel
+  })
+  expect(half.model.headline?.text).toBe("Half-time.")
+
+  let goal: ReturnType<typeof startGame> | undefined
+  for (let seed = 1; seed < 300 && goal === undefined; seed++) {
+    const start = {
+      ...base,
+      match: {
+        ...base.match,
+        seed,
+        pieces: base.match.pieces.map((piece) =>
+          piece.id === "Ivory/striker"
+            ? { ...piece, tile: { x: 12, y: 5 } }
+            : piece
+        )
+      }
+    }
+    const { model } = advance(
+      start,
+      Step.Shoot({ id: "Ivory/striker", target: { x: 15, y: 5 } }),
+      manager.id
+    )
+    if (model.action?.outcome === "Scored") goal = model
+  }
+  expect(goal?.log[0]).toMatchObject({
+    tone: "rival",
+    text: manager.lines.GoalAgainst
+  })
+  expect(goal?.log[1]?.tone).toBe("goal")
+  expect(goal?.headline?.tone).toBe("goal")
+
+  const plain = advance({
+    ...base,
+    match: { ...base.match, minute: 40 }
+  }, Step.EndTurn())
+  expect(plain.model.log.some(({ tone }) => tone === "rival")).toBe(false)
+})
+
+test("a managed match settles the rivalry once at the final whistle", () =>
+  run(Effect.gen(function*() {
+    const story = yield* Story.make(GameNoDeps, {
+      opponent: "Amateur",
+      pace: "Blitz",
+      seed: 5,
+      muted: true,
+      manager: "GretaHolm",
+      record: {
+        wins: 1,
+        losses: 0,
+        goalsFor: 1,
+        goalsAgainst: 0,
+        last: { won: true, goalsFor: 1, goalsAgainst: 0 }
+      }
+    }).pipe(
+      Effect.map((story) => story.resolve(HtmlCommand.Focus, { found: true }))
+    )
+    story.send(GameMessage.DismissedBriefing())
+    for (
+      let turns = 0;
+      story.model.match.status._tag !== "Penalties" && turns < 80;
+      turns++
+    ) {
+      if (story.model.match.status._tag === "Playing") {
+        if (story.model.match.side === "Ivory") {
+          story.send(GameMessage.RequestedEndTurn())
+          if (story.model.match.status._tag === "Playing") {
+            story.keepPending(ChooseRivalOrder).resolve(
+              ChooseRivalOrder,
+              GameMessage.ChoseRivalOrder({ step: Step.EndTurn() })
+            )
+          }
+        } else {
+          story.keepPending(ChooseRivalOrder).resolve(
+            ChooseRivalOrder,
+            GameMessage.ChoseRivalOrder({ step: Step.EndTurn() })
+          )
+        }
+      } else {
+        story.send(GameMessage.RequestedRestart())
+          .resolve(HtmlCommand.Focus, { found: true })
+      }
+    }
+    expect(story.model.match.status._tag).toBe("Penalties")
+    expect(
+      story.model.log.some(({ tone, text }) =>
+        tone === "rival" && text === managerOf("GretaHolm").lines.FullTimeLevel
+      )
+    ).toBe(true)
+
+    for (
+      let kicks = 0;
+      story.model.match.status._tag === "Penalties" && kicks < 80;
+      kicks++
+    ) {
+      const direction = story.model.match.side === "Ivory"
+        ? "Left" as const
+        : "Right" as const
+      story.send(GameMessage.PickedPenaltyDirection({ direction }))
+        .keepPending(WatchKick)
+        .resolve(WatchKick, GameMessage.KickSettled())
+    }
+    expect(story.model.match.status._tag).toBe("FullTime")
+    expect(story.model.match.score).toEqual({ Ivory: 0, Ebony: 0 })
+    const won = matchWinner(story.model.match) === "Ivory"
+    const manager = managerOf("GretaHolm")
+    expect(
+      story.model.log.some(({ text }) =>
+        text === (won ? manager.lines.ShootoutLost : manager.lines.ShootoutWon)
+      )
+    ).toBe(true)
+    story.emitted(GameEvents.RivalrySettled({
+      manager: "GretaHolm",
+      won,
+      goalsFor: 0,
+      goalsAgainst: 0
+    }))
+  })))

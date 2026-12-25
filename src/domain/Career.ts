@@ -23,6 +23,7 @@ import {
   profiles,
   type Ranges
 } from "./Piece.ts"
+import { careerManagers, managerOf } from "./Managers.ts"
 import type { Level } from "./Rival.ts"
 import { Tallies } from "./Scorebook.ts"
 
@@ -30,16 +31,9 @@ export const CAREER_ROUNDS = 8
 export const MAX_EXTRA_ORDERS = 3
 export const MAX_SHOT_RANGE = 4
 
-export const careerLevels: ReadonlyArray<Level> = [
-  "Amateur",
-  "Amateur",
-  "Professional",
-  "Professional",
-  "Professional",
-  "Grandmaster",
-  "Grandmaster",
-  "Grandmaster"
-]
+export const careerLevels: ReadonlyArray<Level> = careerManagers.map(
+  (id) => managerOf(id).level
+)
 
 export const UpgradableKind = Schema.Literals([
   "Queen",

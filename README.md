@@ -6,9 +6,16 @@ Football on a chessboard, played in turns. Eight chess pieces a side run, pass
 and shoot along their own lines, and you command them the way you would a squad
 in Fire Emblem: pick a piece, see what it can do and at what odds, then commit.
 
-Play against the computer at three levels, or against a friend, on one screen or
-online:
+Play against eight named rival managers across three levels, or against a
+friend, on one screen or online:
 **[chessball.rutdal.se](https://chessball.rutdal.se)**
+
+Each rival manager has a style of their own: Greta Holm parks the bus, Ivo
+Kestrel presses everywhere, Mirela Voss builds a wall, Cato Vale throws everyone
+forward. Every match opens with a scouting report, the manager reacts from the
+dugout as it unfolds, and your head-to-head record against each of them is kept
+in the browser. A quick match lets you pick any of the eight; the career is a
+gauntlet through all of them, from The Caretaker to The Maestro.
 
 There is also a **career**: eight matches against rising opposition that gains
 one random upgrade for every stage you have cleared, drafting an upgrade after

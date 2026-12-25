@@ -1,10 +1,12 @@
 import { opponent } from "../../domain/Board.ts"
+import { managerOf } from "../../domain/Managers.ts"
 import { matchWinner } from "../../domain/Match.ts"
 import { pieceById } from "../../domain/Rules.ts"
 import { GameDef, GameMessage, type GameModel } from "../GameDef.ts"
 import { restarter } from "../../online/Protocol.ts"
 import { onlineBreak, rematchActions } from "./Online.ts"
 import { penalties as penaltyScreen } from "./Penalties.ts"
+import { latestRivalLine } from "./Rivalry.ts"
 
 /** Covers the pitch after a goal, at half-time, during penalties and at full-time. */
 export const matchBreak = GameDef.fragment((h, model: GameModel) => {
@@ -41,12 +43,21 @@ export const matchBreak = GameDef.fragment((h, model: GameModel) => {
   const careerWon = winner === "Ivory"
   const moreRounds = career !== undefined &&
     career.round + 1 < career.rounds
+  const manager = h.props.manager
+  const quip = manager === undefined ? undefined : latestRivalLine(model)
 
   return h.div.class("break", `break-${status._tag.toLowerCase()}`)
     .attr("role", "status").children(
       h.p.class("break-title").children(title),
       h.p.class("break-score").children(result),
       h.p(detail),
+      manager !== undefined && quip !== undefined &&
+        h.p.class("break-quip").children(
+          h.span.class("break-speaker").children(
+            `${managerOf(manager).shortName}: `
+          ),
+          quip.text
+        ),
       isCareerEnd &&
         h.p.class("break-detail").children(
           careerWon

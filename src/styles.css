@@ -112,6 +112,35 @@ button:disabled { cursor: default; }
 .setup-career-blurb { max-width: 34rem; color: var(--haze); text-wrap: pretty; }
 .career-save { display: grid; gap: 0.75rem; }
 .career-save-text { color: var(--haze); }
+.choices-person { grid-template-columns: repeat(2, 1fr); }
+.choice-rival { grid-template-columns: auto 1fr; align-items: center; column-gap: 0.6rem; padding: 0.6rem 0.8rem; }
+.choice-copy { display: grid; gap: 0.05rem; min-width: 0; }
+.choice-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem; font-size: 0.83rem; color: var(--haze); line-height: 1.25; }
+.choice-level { padding: 0.02rem 0.4rem; border-radius: 999px; background: var(--line); color: var(--chalk); font-size: 0.66rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; }
+
+.manager-crest { --crest: 2.4rem; flex: none; display: inline-grid; place-items: center; width: var(--crest); height: var(--crest); border-radius: calc(var(--crest) * 0.28); background: linear-gradient(145deg, rgb(255 255 255 / 0.4), rgb(255 255 255 / 0) 50%), var(--manager); color: #211b35; box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.35), 0 2px 0 rgb(0 0 0 / 0.28); font: 800 calc(var(--crest) * 0.4) / 1 var(--display); letter-spacing: 0.02em; }
+.crest-small { --crest: 1.7rem; }
+.crest-medium { --crest: 2.35rem; }
+.crest-large { --crest: 3.4rem; }
+
+.rival-dossier { display: grid; gap: 0.6rem; padding: 0.95rem 1.05rem 1rem; border-radius: 10px; background: var(--dusk); border-left: 5px solid var(--manager); box-shadow: inset 0 0 0 1px var(--line); }
+.rival-head { display: flex; align-items: center; gap: 0.8rem; }
+.rival-name { font: 700 1.7rem/1 var(--display); }
+.rival-moniker { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; color: var(--haze); font-size: 0.92rem; }
+.rival-level { padding: 0.04rem 0.45rem; border-radius: 999px; background: var(--line); color: var(--chalk); font-size: 0.66rem; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; }
+.rival-quote { font-style: italic; color: var(--chalk); }
+.rival-quote::before, .briefing-quote::before, .dugout-quote::before { content: "“"; }
+.rival-quote::after, .briefing-quote::after, .dugout-quote::after { content: "”"; }
+.rival-quote::before, .rival-quote::after { color: var(--manager, var(--gold)); font-style: normal; font-weight: 700; }
+.rival-report { color: var(--haze); font-size: 0.93rem; text-wrap: pretty; }
+.rival-traits { display: grid; gap: 0.35rem; }
+.rival-trait-group { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem; }
+.rival-trait-label { margin-right: 0.1rem; font: 600 0.68rem var(--display); letter-spacing: 0.06em; text-transform: uppercase; color: var(--gold); }
+.rival-trait-label.is-edge { color: #ff9a8e; }
+.rival-tag { padding: 0.1rem 0.5rem; border-radius: 999px; background: #3b3a6b; box-shadow: inset 0 0 0 1px var(--line); font-size: 0.78rem; font-weight: 600; }
+.rival-tag.is-edge { background: #4a2e2b; box-shadow: inset 0 0 0 1px #7d473c; color: #ffd0c2; font-weight: 500; }
+.rivalry-line { display: flex; align-items: center; gap: 0.4rem; color: var(--haze); font-size: 0.85rem; }
+.rivalry-mark { flex: none; width: 1.05rem; height: 1.05rem; color: var(--gold); }
 .setup-problem { color: #ff9a8e; }
 .setup-problem:empty { display: none; }
 .setup-kick-off { display: grid; gap: 0.75rem; justify-items: start; }
@@ -143,6 +172,15 @@ button:disabled { cursor: default; }
 .turn-clock.is-low { color: var(--danger); }
 .team-you { margin-left: 0.4rem; padding: 0 0.35rem; border-radius: 4px; background: var(--line); font-size: 0.8rem; vertical-align: middle; }
 .clock-round { font-size: 0.7rem; color: var(--haze); }
+
+.dugout { display: grid; grid-template-columns: auto auto 1fr; align-items: center; gap: 0.25rem 0.7rem; margin-bottom: 0.75rem; padding: 0.45rem 0.75rem 0.45rem 0.6rem; border-radius: 8px; background: var(--dusk); border-left: 4px solid var(--manager); }
+.dugout-id { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.1rem 0.45rem; }
+.dugout-role { font: 600 0.66rem var(--display); letter-spacing: 0.07em; text-transform: uppercase; color: var(--haze); }
+.dugout-name { font-weight: 700; }
+.dugout-moniker { color: var(--haze); font-size: 0.85rem; }
+.dugout-quote { justify-self: end; color: var(--chalk); font-size: 0.95rem; font-style: italic; text-align: right; text-wrap: pretty; animation: quip-in 240ms ease-out; }
+.dugout-quote::before, .dugout-quote::after { color: var(--manager); font-style: normal; font-weight: 700; }
+@keyframes quip-in { from { opacity: 0; translate: 0 0.35rem; } }
 
 /* Pitch. Every square, piece and the ball sit at --x, --y; --col and --row
    turn those into places on the screen, so a phone can play up the page. The
@@ -537,6 +575,22 @@ button:disabled { cursor: default; }
 .break-score { font: 600 clamp(1.5rem, 4cqw, 2.4rem) / 1.1 var(--display); font-variant-numeric: tabular-nums; }
 .break-actions { display: flex; gap: 0.6rem; margin-top: 0.8rem; }
 .break-detail { color: var(--haze); }
+.break-briefing { place-content: center; padding: clamp(0.7rem, 2.5cqw, 1.5rem); overflow-y: auto; text-align: left; animation-delay: 0ms; background: rgb(32 28 51 / 0.96); }
+.briefing-card { display: grid; gap: 0.5rem; width: min(100%, 32rem); }
+.briefing-kicker { font: 600 0.72rem var(--display); letter-spacing: 0.08em; text-transform: uppercase; color: var(--gold); }
+.briefing-head { display: flex; align-items: center; gap: 0.75rem; }
+.briefing-name { font: 700 clamp(1.5rem, 4.6cqw, 2.2rem) / 1 var(--display); }
+.briefing-moniker { color: var(--haze); font-size: clamp(0.78rem, 1.9cqw, 0.92rem); }
+.briefing-quote { font-style: italic; color: var(--chalk); font-size: clamp(0.82rem, 2cqw, 0.98rem); line-height: 1.35; text-wrap: pretty; }
+.briefing-quote::before, .briefing-quote::after { color: var(--manager); font-style: normal; font-weight: 700; }
+.briefing-report { color: var(--haze); font-size: clamp(0.78rem, 1.85cqw, 0.92rem); line-height: 1.38; text-wrap: pretty; }
+.briefing-card .rival-tag { font-size: clamp(0.68rem, 1.6cqw, 0.78rem); }
+.briefing-card .rival-trait-label { font-size: clamp(0.62rem, 1.5cqw, 0.68rem); }
+.briefing-footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem 0.9rem; margin-top: 0.15rem; }
+.briefing-rivalry { flex: 1 1 12rem; color: var(--gold); font-size: clamp(0.7rem, 1.7cqw, 0.82rem); font-weight: 600; }
+.briefing-start { padding: 0.5rem 1.2rem; }
+.break-quip { max-width: 32rem; color: var(--haze); font-size: 0.95rem; font-style: italic; text-wrap: pretty; }
+.break-speaker { color: var(--chalk); font-style: normal; font-weight: 600; }
 .break-online { animation-delay: 0ms; }
 .break-online p { max-width: 34rem; text-wrap: pretty; }
 .break-rematch { display: grid; justify-items: center; }
@@ -816,6 +870,10 @@ button:disabled { cursor: default; }
 .log-minute.is-ivory { color: #8dbdff; }
 .log-minute.is-ebony { color: #ff9a8e; }
 .log-empty { color: var(--haze); }
+.log-rival { color: #ffd2c9 !important; font-style: italic; }
+.log-speaker { color: #ff9a8e; font-style: normal; font-weight: 600; }
+.log-text { min-width: 0; }
+
 
 /* Career -------------------------------------------------------------------- */
 
@@ -883,6 +941,20 @@ button:disabled { cursor: default; }
 .award-name { font: 600 1.55rem/1.1 var(--display); }
 .award-count { color: var(--haze); font-variant-numeric: tabular-nums; }
 
+.next-rival { display: flex; align-items: flex-start; gap: 0.75rem; max-width: 48rem; padding: 0.8rem 0.95rem; border-radius: 10px; background: var(--dusk); border-left: 4px solid var(--manager); box-shadow: inset 0 0 0 1px var(--line); }
+.next-rival-copy { display: grid; gap: 0.25rem; min-width: 0; }
+.next-rival-report { color: var(--haze); font-size: 0.93rem; text-wrap: pretty; }
+.next-rival-line { color: var(--gold); font-size: 0.8rem; font-weight: 600; }
+.run-rivals { display: flex; flex-wrap: wrap; gap: 0.5rem; width: 100%; }
+.run-rival { display: flex; align-items: center; gap: 0.5rem; padding: 0.3rem 0.6rem 0.3rem 0.35rem; border-radius: 8px; background: var(--dusk); box-shadow: inset 0 0 0 1px var(--line); opacity: 0.42; }
+.run-rival.is-beaten { opacity: 1; }
+.run-rival.is-nemesis { opacity: 1; background: #3a2733; box-shadow: inset 0 0 0 2px var(--danger); }
+.run-rival-copy { display: grid; line-height: 1.15; }
+.run-rival-name { font-weight: 600; font-size: 0.9rem; }
+.run-rival-moniker { font-size: 0.72rem; color: var(--haze); }
+.run-nemesis { max-width: 40rem; color: var(--haze); font-style: italic; }
+.run-nemesis-speaker { color: #ff9a8e; font-style: normal; font-weight: 600; }
+
 /* Rulebook ------------------------------------------------------------------ */
 
 .rulebook { width: min(58rem, calc(100vw - 2rem)); max-height: calc(100dvh - 2rem); padding: 0; border: 0; border-radius: 10px; background: var(--night); color: var(--chalk); box-shadow: 0 0 0 1px var(--line); }
@@ -919,7 +991,11 @@ button:disabled { cursor: default; }
   .setup-square:nth-child(odd) { background: #6fb85c; }
   .choices-pace { grid-template-columns: 1fr; }
   .choices-mode { grid-template-columns: 1fr; }
+  .choices-opponent { grid-template-columns: 1fr; }
+  .choices-person { grid-template-columns: 1fr; }
   .upgrade-options { grid-template-columns: 1fr; }
+  .dugout { grid-template-columns: auto 1fr; }
+  .dugout-quote { grid-column: 1 / -1; justify-self: start; text-align: left; }
   .game { padding: 0.5rem 0.6rem 1.5rem; }
   .scoreboard { grid-template-columns: 1fr auto; row-gap: 0.3rem; }
   .scoreline { grid-column: 1 / -1; grid-row: 2; justify-content: space-between; }

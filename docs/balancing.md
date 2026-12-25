@@ -15,17 +15,23 @@ the reference below. Changes like that include:
 ## Running it
 
 ```sh
-bun run simulate [matches] [ivory level] [ebony level] [ivory upgrades] [ebony upgrades]
+bun run simulate [matches] [ivory level] [ebony level] [ivory upgrades] [ebony upgrades] [ivory manager] [ebony manager]
 bun run simulate 100 Professional Professional
 bun run simulate 40 Grandmaster Grandmaster 7 7
+bun run simulate 40 Professional Professional 0 0 - IvoKestrel
 ```
 
 The defaults are 20 matches, Professional against Professional. The levels are
 `Amateur`, `Professional` and `Grandmaster`.
 
-The last two are how many random career upgrades each side brings, 0 by
-default. They are drawn the way a career opponent draws them, so 7 is what the
+The two upgrade counts are how many random career upgrades each side brings, 0
+by default. They are drawn the way a career opponent draws them, so 7 is what the
 last career opponent has. Each match draws new ones.
+
+The last two arguments put a named rival manager in charge of a side, by id from
+`src/domain/Managers.ts`, or `-` for the plain level weights. A manager's `style`
+scales the base weights on top of the level given before it, so pass a level
+that suits the manager, for example `Professional` with `IvoKestrel`.
 
 Each match uses seed `1000 + n`, and the sides take turns to kick off. The same
 code therefore always gives the same numbers. Two versions of the code are
@@ -129,12 +135,21 @@ had four. The Ebony lead in the fourth row is noise: 140 matches on other seeds
 gave 0.38 / 0.34. Upgrades make for more goals and tackles, so compare an
 upgraded run with an upgraded row, not with the healthy ranges above.
 
-Update this table when a change moves the numbers on purpose.
+Update this table when a change moves the numbers on purpose. The rows above
+use the plain level weights, with no manager in charge. Named managers apply
+their `style` multipliers on top of those weights, so their purpose is to make a
+tier play with a different temperament, not to move the plain-level reference.
 
 ## Tuning the computer
 
 The computer scores positions with `weights` and `LOOSE_PRESS` in
-`src/domain/Rival.ts`. After a rule or squad change, check its pressing first:
+`src/domain/Rival.ts`. Named managers change a subset of those weights through
+`style` in `src/domain/Managers.ts`: `press` and `dodge` for how hard a side
+hunts the ball, `cover`, `shape` and `unmarked` for how much it protects goal
+and passing lanes, `risk` for how brave it is on the ball, and `threat`,
+`openings`, `upfield` and `possession` for how much it values going forward.
+Simulate a manager against the plain level with the last argument shown above.
+After a rule or squad change, check its pressing first:
 if `Tackle` drops a lot, the computer has gone passive. `LOOSE_PRESS` is the
 crowding a side gets without trying, so it grows with the number of pieces
 near the ball. `FULL_PRESS` is where more crowding stops counting. Set it too

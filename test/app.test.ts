@@ -111,3 +111,42 @@ test("the end of a run adds up what the squad did in every match", () =>
     expect(story.model.over?.squad.some(({ id }) => id === "Ivory/queen"))
       .toBe(true)
   }))))
+
+test("picking a rival manager sets the opponent's level and can be set aside for a friend", () =>
+  Effect.runPromise(Effect.scoped(Effect.gen(function*() {
+    const story = yield* Story.make(App, {})
+    expect(story.model.manager).toBe("GretaHolm")
+    expect(story.model.opponent).toBe("Amateur")
+    story.send(AppMessage.PickedManager({ manager: "SableQuill" }))
+    expect(story.model.manager).toBe("SableQuill")
+    expect(story.model.opponent).toBe("Grandmaster")
+    story.send(AppMessage.PickedOpponent({ opponent: "Friend" }))
+    expect(story.model.manager).toBeNull()
+    expect(story.model.opponent).toBe("Friend")
+    story.send(AppMessage.PickedManager({ manager: "PimOkafor" }))
+    expect(story.model.manager).toBe("PimOkafor")
+    expect(story.model.opponent).toBe("Amateur")
+  }))))
+
+test("a settled rivalry is added to the record against that manager", () =>
+  Effect.runPromise(Effect.scoped(Effect.gen(function*() {
+    const story = yield* Story.make(App, {})
+    story.send(AppMessage.RivalrySettled({
+      manager: "IvoKestrel",
+      won: true,
+      goalsFor: 3,
+      goalsAgainst: 1
+    })).send(AppMessage.RivalrySettled({
+      manager: "IvoKestrel",
+      won: false,
+      goalsFor: 0,
+      goalsAgainst: 1
+    }))
+    expect(story.model.rivalry.IvoKestrel).toMatchObject({
+      wins: 1,
+      losses: 1,
+      goalsFor: 3,
+      goalsAgainst: 2,
+      last: { won: false, goalsFor: 0, goalsAgainst: 1 }
+    })
+  }))))

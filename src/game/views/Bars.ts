@@ -10,6 +10,7 @@ import {
   isCheck
 } from "../../domain/Rules.ts"
 import { isLive, isRivalTurn, readyPieces, selectedPiece, targetAt } from "../state.ts"
+import { momentumOf } from "../momentum.ts"
 import { effectiveAim } from "../targets.ts"
 import { turnClock } from "./Online.ts"
 import { Glyph } from "./Icons.ts"
@@ -40,25 +41,48 @@ export const scoreboard = GameDef.fragment((h, model: GameModel) => {
     : half === 1
     ? "1st half"
     : "2nd half"
+  const crowd = h.props.broadcast === true
+    ? momentumOf(model.match, model.book)
+    : null
   return h.header.class("scoreboard").children(
     h.button.attr("type", "button").class("brand")
       .on("click", GameMessage.ClickedLeave()).children("Chess Ball"),
-    h.div.class("scoreline").children(
-      team("Ivory"),
-      h.div.class("clock").children(
-        h.span.class("clock-minute").children(`${minute}′`),
-        h.span(phase),
-        turnClock(h, model),
-        career !== undefined &&
-          h.span.class("clock-round").children(
-            `Round ${career.round + 1}/${career.rounds}${
-              h.props.manager === undefined
-                ? ""
-                : ` · vs ${managerOf(h.props.manager).shortName}`
-            }`
-          )
+    h.div.class("scoreline-wrap").children(
+      h.div.class("scoreline").children(
+        team("Ivory"),
+        h.div.class("clock").children(
+          h.span.class("clock-minute").children(`${minute}′`),
+          h.span(phase),
+          turnClock(h, model),
+          career !== undefined &&
+            h.span.class("clock-round").children(
+              `Round ${career.round + 1}/${career.rounds}${
+                h.props.manager === undefined
+                  ? ""
+                  : ` · vs ${managerOf(h.props.manager).shortName}`
+              }`
+            )
+        ),
+        team("Ebony")
       ),
-      team("Ebony")
+      crowd !== null && h.div.class("momentum").attrs({
+        title: "The crowd swings with goals, saves, tackles, interceptions, passes and shots on goal."
+      }).children(
+        h.div.class("momentum-track").attrs({
+          role: "img",
+          "aria-label":
+            `Crowd momentum: Ivory ${crowd.ivory}%, Ebony ${100 - crowd.ivory}%`
+        }).style({ "--share": String(crowd.ivory) }).children(
+          h.span.class("momentum-fill"),
+          h.span.class("momentum-marker")
+        ),
+        h.p.class("momentum-caption").children(
+          h.span("Crowd momentum"),
+          h.span.class("momentum-lead").children(
+            crowd.leader === null ? "Even" : `${crowd.leader} on top`
+          )
+        )
+      )
     ),
     h.div.class("scoreboard-buttons").children(
       h.button.attrs({

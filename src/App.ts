@@ -95,6 +95,7 @@ export const AppMessage = UiSchema.TaggedEnum({
   PickedOpponent: { opponent: Opponent },
   PickedManager: { manager: ManagerId },
   PickedPace: { pace: Pace },
+  PickedPresentation: { broadcast: Schema.Boolean },
   ClickedKickOff: {},
   ClickedStartCareer: {},
   ClickedContinueCareer: {},
@@ -208,6 +209,27 @@ const loadMuted = (): boolean => {
   }
 }
 
+const BROADCAST_KEY = "chessball.broadcast"
+
+const saveBroadcast = (broadcast: boolean): void => {
+  try {
+    if (typeof localStorage !== "undefined") {
+      localStorage.setItem(BROADCAST_KEY, String(broadcast))
+    }
+  } catch {
+    return
+  }
+}
+
+const loadBroadcast = (): boolean => {
+  try {
+    return typeof localStorage === "undefined" ||
+      localStorage.getItem(BROADCAST_KEY) !== "false"
+  } catch {
+    return true
+  }
+}
+
 const loadCareer = (): Career | null => {
   try {
     if (typeof localStorage === "undefined") return null
@@ -281,6 +303,7 @@ const AppDef = Html.component({
     /** Completed runs and rival records, kept across careers. */
     ledger: Ledger,
     muted: Schema.Boolean,
+    broadcast: Schema.Boolean,
     /** This player's place in an online match. */
     seat: Schema.NullOr(Seat),
     /** The match that the address invites to. */
@@ -548,6 +571,7 @@ const setUp = AppDef.fragment((
     readonly opponent: Opponent
     readonly manager: ManagerId | null
     readonly pace: Pace
+    readonly broadcast: boolean
     readonly career: Career | null
     readonly ledger: Ledger
     readonly seating: boolean
@@ -661,6 +685,30 @@ const setUp = AppDef.fragment((
                 `${turnsEach(pace)} turns each`
               )
             )
+          )
+        )
+      ),
+      h.fieldset.children(
+        h.legend("Presentation"),
+        h.div.class("choices choices-presentation").children(
+          ([["Broadcast", "Intro, goal shows, lower-thirds and crowd momentum."],
+            ["Plain", "Just the board and the commentary log."]] as const).map(
+            ([title, text]) => {
+              const broadcast = title === "Broadcast"
+              return h.label.class("choice").children(
+                h.input.attrs({
+                  type: "radio",
+                  name: "presentation",
+                  value: title
+                }).checked(model.broadcast === broadcast)
+                  .on(
+                    "change",
+                    AppMessage.PickedPresentation({ broadcast })
+                  ),
+                h.span.class("choice-title").children(title),
+                h.span.class("choice-text").children(text)
+              )
+            }
           )
         )
       ),
@@ -1020,6 +1068,7 @@ export const App = AppDef.make({
       over: null,
       ledger: loadLedger(),
       muted: loadMuted(),
+      broadcast: loadBroadcast(),
       seat: invite === null ? null : savedSeat(invite),
       invite,
       seating: false,
@@ -1038,6 +1087,10 @@ export const App = AppDef.make({
         problem: null
       }),
     PickedPace: ($, { pace }) => $.evolve({ pace }),
+    PickedPresentation: ($, { broadcast }) => {
+      saveBroadcast(broadcast)
+      return $.evolve({ broadcast })
+    },
     ClickedKickOff: ($) =>
       $.model.opponent !== "Online"
         ? $.run(DrawSeed.make({ forCareer: false }))
@@ -1331,6 +1384,7 @@ export const App = AppDef.make({
               pace: model.career.pace,
               seed: model.seed,
               muted: model.muted,
+              broadcast: model.broadcast,
               manager: careerRival,
               ...(careerRecord === undefined ? {} : { record: careerRecord }),
               career: {
@@ -1356,6 +1410,7 @@ export const App = AppDef.make({
               pace: model.pace,
               seed: model.seed,
               muted: model.muted,
+              broadcast: model.broadcast,
               ...(quickRival === null ? {} : { manager: quickRival }),
               ...(quickRecord === undefined ? {} : { record: quickRecord })
             },

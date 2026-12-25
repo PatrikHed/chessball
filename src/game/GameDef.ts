@@ -38,6 +38,8 @@ export const GameProps = Schema.Struct({
   pace: Pace,
   seed: Schema.Number,
   muted: Schema.Boolean,
+  /** Matchday intro, goal show, lower thirds and crowd momentum. */
+  broadcast: Schema.optionalKey(Schema.Boolean),
   career: Schema.optionalKey(CareerProps),
   /** The named Ebony manager, when one is in the dugout. */
   manager: Schema.optionalKey(ManagerId),
@@ -76,7 +78,9 @@ const LogEntry = Schema.Struct({
   minute: Schema.Number,
   side: Side,
   text: Schema.String,
-  tone: Schema.Literals(["plain", "clash", "goal", "whistle", "rival"])
+  tone: Schema.Literals(["plain", "clash", "goal", "whistle", "rival"]),
+  kicker: Schema.optionalKey(Schema.String),
+  piece: Schema.optionalKey(Schema.String)
 })
 export type LogEntry = typeof LogEntry.Type
 
@@ -174,6 +178,8 @@ export const GameModel = Schema.Struct({
   })),
   /** `null` when everyone plays on this screen. */
   online: Schema.NullOr(Online),
+  /** The matchday intro is up, before the first turn. */
+  intro: Schema.Boolean,
   showRules: Schema.Boolean,
   /** The pre-match scouting report is still on show. */
   briefing: Schema.Boolean,
@@ -194,6 +200,7 @@ export const GameMessage = UiSchema.TaggedEnum({
   CancelledDrag: {},
   PressedArrow: { direction: Direction },
   PressedEscape: {},
+  StartedMatch: {},
   RequestedNextPiece: {},
   PickedAim: { aim: GameModel.fields.aim },
   PickedPenaltyDirection: { direction: PenaltyDirection },

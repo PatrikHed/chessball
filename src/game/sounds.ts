@@ -18,6 +18,7 @@ export const Sound = Schema.Literals([
   "Dodge",
   "Net",
   "Cheer",
+  "Horn",
   "Groan",
   "Rally",
   "Promote",
@@ -79,7 +80,11 @@ const actionCues = (action: GameAction): ReadonlyArray<Cue> => {
       return [
         cue("Shot", SHOT_LEAVES),
         ...(action.outcome === "Scored"
-          ? [cue("Net", SHOT_ARRIVES), cue("Cheer", SHOT_ARRIVES)]
+          ? [
+            cue("Net", SHOT_ARRIVES),
+            cue("Cheer", SHOT_ARRIVES),
+            cue("Horn", SHOT_ARRIVES + 80)
+          ]
           : action.outcome === "Missed"
           ? [cue("Groan", SHOT_ARRIVES)]
           : [cue("Thud", SHOT_ARRIVES), cue("Groan", SHOT_ARRIVES + 80)])
@@ -115,7 +120,11 @@ export const cuesFor = (options: {
         cues.push(
           cue("Shot", KICK_STRUCK),
           ...(event.scored
-            ? [cue("Net", KICK_ARRIVES), cue("Cheer", KICK_ARRIVES)]
+            ? [
+              cue("Net", KICK_ARRIVES),
+              cue("Cheer", KICK_ARRIVES),
+              cue("Horn", KICK_ARRIVES + 80)
+            ]
             : [cue("Thud", KICK_ARRIVES), cue("Groan", KICK_ARRIVES + 80)])
         )
         break

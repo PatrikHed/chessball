@@ -234,6 +234,34 @@ const sounds: Record<Sound, (out: Out, at: number) => void> = {
       hold: 0.5
     })
   },
+  Horn: (out, at) => {
+    tone(out, at, {
+      from: 174.6,
+      to: 168,
+      type: "sawtooth",
+      gain: 0.2,
+      length: 1.35,
+      attack: 0.04,
+      hold: 0.85
+    })
+    tone(out, at, {
+      from: 220,
+      to: 212,
+      type: "sawtooth",
+      gain: 0.14,
+      length: 1.35,
+      attack: 0.04,
+      hold: 0.85
+    })
+    hiss(out, at, {
+      filter: "lowpass",
+      from: 750,
+      gain: 0.2,
+      length: 1.5,
+      attack: 0.06,
+      hold: 0.9
+    })
+  },
   Groan: (out, at) =>
     hiss(out, at, {
       filter: "bandpass",

@@ -44,6 +44,7 @@ import {
 } from "./state.ts"
 import { effectiveAim } from "./targets.ts"
 import { controls, scoreboard } from "./views/Bars.ts"
+import { matchIntro } from "./views/Intro.ts"
 import { panel } from "./views/Panel.ts"
 import { pitch } from "./views/Pitch.ts"
 import { rivalDugout } from "./views/Rivalry.ts"
@@ -233,7 +234,7 @@ const receivedUpdate = GameDef.update("ReceivedUpdate", ($, { at, update }) => {
  */
 const chooseTile = GameDef.update("ClickedTile", ($, { tile }) => {
   const { cursor, match, selected } = $.model
-  if ($.model.briefing) return $.model
+  if ($.model.briefing || $.model.intro) return $.model
   if (match.status._tag !== "Playing") return $.evolve({ cursor: tile })
 
   const piece = pieceAt($.model, tile)
@@ -310,6 +311,7 @@ const chooseTile = GameDef.update("ClickedTile", ($, { tile }) => {
  */
 const hoverTile = GameDef.update("HoveredTile", ($, { tile }) => {
   const { dragging, match, selected } = $.model
+  if ($.model.intro || $.model.briefing) return $.model
   const held = dragging === null ? undefined : pieceById(match, dragging)
   return held === undefined || held.id === selected || sameTile(held.tile, tile)
     ? $.evolve({ cursor: tile })
@@ -322,7 +324,7 @@ const hoverTile = GameDef.update("HoveredTile", ($, { tile }) => {
 /** Lets go of a held piece. On its own square that was a click, which follows. */
 const releaseOnTile = GameDef.update("ReleasedOnTile", ($, { tile }) => {
   const { dragging, match } = $.model
-  if (dragging === null) return $.model
+  if (dragging === null || $.model.intro || $.model.briefing) return $.model
   const held = pieceById(match, dragging)
   // The odds were on show all through the drag, so letting go takes them.
   const target = held === undefined || sameTile(held.tile, tile)
@@ -339,9 +341,11 @@ export const GameNoDeps = GameDef.make({
     if ($.props.seat !== undefined) {
       return $.set(startOnline($.props.seat)).run(focusPitch)
     }
+    const broadcast = $.props.broadcast === true
     const start = $.set(startGame({
       pace: $.props.pace,
       seed: $.props.seed,
+      broadcast,
       briefing: $.props.manager !== undefined && $.props.career === undefined,
       ...($.props.career === undefined
         ? {}
@@ -353,7 +357,9 @@ export const GameNoDeps = GameDef.make({
           opponentOrders: $.props.career.opponentOrders
         })
     })).run(focusPitch)
-    return $.props.muted ? start : start.run(PlaySounds.make({ cues: kickOffCues }))
+    return $.props.muted || broadcast
+      ? start
+      : start.run(PlaySounds.make({ cues: kickOffCues }))
   },
 
   update: {
@@ -361,9 +367,9 @@ export const GameNoDeps = GameDef.make({
     LeftPitch: ($) => $.evolve({ cursor: null }),
     ClickedTile: chooseTile,
     PressedTile: ($, { tile }) => {
-      const held = isRivalTurn($.model, $.props.opponent) ||
-          $.model.match.status._tag !== "Playing" || $.model.substituting ||
-          $.model.briefing
+      const held = $.model.intro || $.model.briefing ||
+          isRivalTurn($.model, $.props.opponent) ||
+          $.model.match.status._tag !== "Playing" || $.model.substituting
         ? undefined
         : readyPieces($.model).find((piece) => sameTile(piece.tile, tile))
       return $.evolve({ dragging: held?.id ?? null })
@@ -371,6 +377,7 @@ export const GameNoDeps = GameDef.make({
     ReleasedOnTile: releaseOnTile,
     CancelledDrag: ($) => $.evolve({ dragging: null }),
     PressedArrow: ($, { direction }) => {
+      if ($.model.intro) return $.model
       const [dx, dy] = offsets[direction]
       const from = $.model.cursor ?? selectedPiece($.model)?.tile ??
         { x: Math.floor(WIDTH / 2), y: Math.floor(HEIGHT / 2) }
@@ -390,8 +397,15 @@ export const GameNoDeps = GameDef.make({
         substituting: false,
         substituteFirst: null
       }),
+    StartedMatch: ($) =>
+      !$.model.intro
+        ? $.model
+        : $.combine(
+          ($) => $.evolve({ intro: false }),
+          sound(kickOffCues)
+        ).run(focusPitch),
     RequestedNextPiece: ($) => {
-      if (isRivalTurn($.model, $.props.opponent)) return $.model
+      if ($.model.intro || isRivalTurn($.model, $.props.opponent)) return $.model
       if ($.model.substituting || $.model.briefing) return $.model
       const ready = readyPieces($.model)
       const current = ready.findIndex(({ id }) => id === $.model.selected)
@@ -409,7 +423,8 @@ export const GameNoDeps = GameDef.make({
           selectSound
         ).run(focusPitch)
     },
-    PickedAim: ($, { aim }) => $.evolve({ aim }),
+    PickedAim: ($, { aim }) =>
+      $.model.intro || $.model.briefing ? $.model : $.evolve({ aim }),
     PickedPenaltyDirection: ($, { direction }) => {
       const { match } = $.model
       if (
@@ -444,6 +459,7 @@ export const GameNoDeps = GameDef.make({
         : $.combine(($) => $.set(model), ($) => $.emit(settled))
     },
     RequestedAimSwap: ($) => {
+      if ($.model.intro) return $.model
       const piece = selectedPiece($.model)
       return piece === undefined || $.model.briefing ? $.model : $.evolve({
         aim: effectiveAim($.model.match, piece, $.model.aim) === "Run"
@@ -452,6 +468,7 @@ export const GameNoDeps = GameDef.make({
       })
     },
     RequestedUndo: ($) => {
+      if ($.model.intro) return $.model
       const { online } = $.model
       if ($.model.briefing) return $.model
       if (online !== null) {
@@ -468,14 +485,16 @@ export const GameNoDeps = GameDef.make({
         : $.combine(($) => $.set(undo($.model)), selectSound)
     },
     RequestedEndTurn: ($) =>
-      $.model.match.status._tag !== "Playing" || $.model.briefing ||
+      $.model.intro || $.model.match.status._tag !== "Playing" ||
+        $.model.briefing ||
         isRivalTurn($.model, $.props.opponent)
         ? $.model
         : $.combine(playing(Step.EndTurn())),
     RequestedSubstitute: ($) => {
       const { match, substituting } = $.model
       if (
-        isRivalTurn($.model, $.props.opponent) || $.model.briefing ||
+        $.model.intro || isRivalTurn($.model, $.props.opponent) ||
+        $.model.briefing ||
         match.status._tag !== "Playing" ||
         match.substitutionsLeft[match.side] <= 0
       ) return $.model
@@ -488,9 +507,10 @@ export const GameNoDeps = GameDef.make({
       })
     },
     RequestedRally: ($, { id }) => {
-      if (isRivalTurn($.model, $.props.opponent) || $.model.briefing) {
-        return $.model
-      }
+      if (
+        $.model.intro || isRivalTurn($.model, $.props.opponent) ||
+        $.model.briefing
+      ) return $.model
       const piece = $.model.match.pieces.find((other) => other.id === id)
       if (
         piece === undefined || !canRally($.model.match, piece)
@@ -498,9 +518,10 @@ export const GameNoDeps = GameDef.make({
       return $.combine(playing(Step.Rally({ id })))
     },
     RequestedClear: ($, { id }) => {
-      if (isRivalTurn($.model, $.props.opponent) || $.model.briefing) {
-        return $.model
-      }
+      if (
+        $.model.intro || isRivalTurn($.model, $.props.opponent) ||
+        $.model.briefing
+      ) return $.model
       const piece = $.model.match.pieces.find((other) => other.id === id)
       if (
         piece === undefined || !canClear($.model.match, piece)
@@ -531,13 +552,15 @@ export const GameNoDeps = GameDef.make({
             }))
           }
           // The dice have moved on since the last match began, so this is a new one.
+          const next = startGame({
+            pace: match.pace,
+            seed: match.seed,
+            broadcast: $.props.broadcast === true,
+            briefing: $.props.manager !== undefined && $.props.career === undefined
+          })
           return $.combine(
-            ($) => $.set(startGame({
-              pace: match.pace,
-              seed: match.seed,
-              briefing: $.props.manager !== undefined && $.props.career === undefined
-            })),
-            sound(kickOffCues)
+            ($) => $.set(next),
+            next.intro ? ($) => $.model : sound(kickOffCues)
           ).run(focusPitch)
         case "Penalties":
           return $.model
@@ -631,6 +654,7 @@ export const GameNoDeps = GameDef.make({
     HtmlSubscription.onDocument("pointerup", GameMessage.CancelledDrag()),
     model.dragging !== null &&
     HtmlSubscription.onDocument("pointercancel", GameMessage.CancelledDrag()),
+    !model.intro &&
     HtmlSubscription.shortcuts([
       { key: "Escape", message: GameMessage.PressedEscape() },
       { key: "n", message: GameMessage.RequestedNextPiece() },
@@ -653,7 +677,11 @@ export const GameNoDeps = GameDef.make({
       scoreboard(h, model),
       rivalDugout(h, model),
       h.main.class("stage").children(
-        h.div.class("field").children(pitch(h, model), controls(h, model)),
+        h.div.class("field").children(
+          pitch(h, model),
+          controls(h, model),
+          matchIntro(h, model)
+        ),
         panel(h, model)
       ),
       rulebook(h, model.showRules)

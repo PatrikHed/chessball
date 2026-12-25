@@ -42,6 +42,12 @@ assister, passer, tackler, interceptor and keeper. Completed runs and your
 head-to-head record against every manager stay in the **club ledger** on the
 set-up screen, so the next run has old scores to settle.
 
+**Presentation: Broadcast** (the default) adds a matchday layer without changing
+the rules: a line-up intro before kick-off, live lower-thirds for tackles, saves
+and interceptions, a goal show with a replay board and confetti, a goal horn and
+a crowd momentum bar that swings with goals, saves, tackles, interceptions and
+dangerous attacks. Pick **Plain** for just the board and the commentary log.
+
 To run it yourself:
 
 ```sh

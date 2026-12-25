@@ -1,3 +1,4 @@
+import type { Html } from "@effect/ui/html"
 import {
   GOAL_ROWS,
   HEIGHT,
@@ -9,12 +10,14 @@ import {
   tiles,
   WIDTH
 } from "../../domain/Board.ts"
+import type { Match } from "../../domain/Match.ts"
 import {
   ballTile,
   carrierOf,
   dangerOf,
   isCheck,
-  isDown
+  isDown,
+  pieceById
 } from "../../domain/Rules.ts"
 import {
   type Direction,
@@ -22,6 +25,7 @@ import {
   type GameAction,
   GameMessage,
   type GameModel,
+  type LogEntry,
   PitchRef
 } from "../GameDef.ts"
 import { otherKindsOf, type Piece } from "../../domain/Piece.ts"
@@ -142,6 +146,34 @@ const goalTiles: ReadonlyArray<Tile> = [-1, WIDTH].flatMap((x) =>
   GOAL_ROWS.map((y) => ({ x, y }))
 )
 
+const lowerThird = <M>(h: Html.H<M>, match: Match, entry: LogEntry) => {
+  const piece = entry.piece === undefined
+    ? undefined
+    : pieceById(match, entry.piece)
+  return h.div.key(`headline-${entry.id}`).class(
+    "lower-third",
+    `lower-third-${entry.side.toLowerCase()}`,
+    `lower-third-${entry.tone}`
+  ).attr("aria-hidden", "true").children(
+    h.span.class(
+      "lower-third-figure",
+      piece === undefined
+        ? "lower-third-ball"
+        : `piece-${piece.side.toLowerCase()}`
+    ).children(
+      piece === undefined
+        ? null
+        : Figure(h, piece.kind, piece.side, otherKindsOf(piece))
+    ),
+    h.div.class("lower-third-copy").children(
+      h.span.class("lower-third-kicker").children(
+        `${entry.kicker ?? entry.side} · ${entry.minute}′`
+      ),
+      h.span.class("lower-third-line").children(entry.text)
+    )
+  )
+}
+
 const actionName: Record<Target["kind"], string> = {
   run: "Run here",
   pass: "Pass",
@@ -246,6 +278,9 @@ export const pitch = GameDef.fragment((h, model: GameModel) => {
   const staged = stagedRoute(action)
   const ballStaged = staged !== null && action !== null && action.kind === "Move" &&
     action.carried
+  const broadcast = h.props.broadcast === true
+  const shooting = broadcast && action !== null && action.kind === "Shoot"
+  const goalShake = shooting && action.outcome === "Scored"
 
   const square = (tile: Tile, goal: boolean) => {
     const target = targets.get(tileKey(tile))
@@ -272,7 +307,8 @@ export const pitch = GameDef.fragment((h, model: GameModel) => {
     h.div.ref(PitchRef).class(
       "pitch",
       rival && "is-waiting",
-      dragging !== null && "is-holding"
+      dragging !== null && "is-holding",
+      goalShake && "is-goal-shake"
     ).onMount(TrackDrag()).style({
       "--width": String(WIDTH),
       "--height": String(HEIGHT)
@@ -287,6 +323,11 @@ export const pitch = GameDef.fragment((h, model: GameModel) => {
       .on("pointerleave", ({ pointerType }) =>
         pointerType === "touch" ? undefined : GameMessage.LeftPitch())
       .on("keydown", ({ key }) => {
+        if (model.intro) {
+          return key === "Enter" || key === " "
+            ? GameMessage.StartedMatch()
+            : undefined
+        }
         const direction = arrows[key]
         return direction !== undefined
           ? GameMessage.PressedArrow({ direction })
@@ -356,6 +397,12 @@ export const pitch = GameDef.fragment((h, model: GameModel) => {
           )
         ),
         actionEffects(h, model),
+        shooting && action !== null && h.div.key(`shot-drama-${action.id}`)
+          .class(
+            "shot-drama",
+            `shot-drama-${action.side.toLowerCase()}`,
+            `shot-drama-${action.outcome.toLowerCase()}`
+          ).attr("aria-hidden", "true"),
         // Certain things need no number. The rest show it before you commit.
         h.div.class("odds-layer").children(
           [...targets.values()].filter(({ chance }) => chance < 100).map(
@@ -365,10 +412,12 @@ export const pitch = GameDef.fragment((h, model: GameModel) => {
           )
         ),
         model.headline !== null && match.status._tag === "Playing" &&
-          h.div.key(`headline-${model.headline.id}`).class(
-            "headline",
-            `headline-${model.headline.side.toLowerCase()}`
-          ).attr("aria-hidden", "true").children(model.headline.text),
+          (broadcast
+            ? lowerThird(h, match, model.headline)
+            : h.div.key(`headline-${model.headline.id}`).class(
+              "headline",
+              `headline-${model.headline.side.toLowerCase()}`
+            ).attr("aria-hidden", "true").children(model.headline.text)),
         (model.briefing ? rivalBriefing(h, model) : null) ?? matchBreak(h, model),
         connectionNotice(h, model)
       ),

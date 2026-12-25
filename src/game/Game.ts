@@ -342,7 +342,7 @@ export const GameNoDeps = GameDef.make({
     const start = $.set(startGame({
       pace: $.props.pace,
       seed: $.props.seed,
-      briefing: $.props.manager !== undefined,
+      briefing: $.props.manager !== undefined && $.props.career === undefined,
       ...($.props.career === undefined
         ? {}
         : {
@@ -535,7 +535,7 @@ export const GameNoDeps = GameDef.make({
             ($) => $.set(startGame({
               pace: match.pace,
               seed: match.seed,
-              briefing: $.props.manager !== undefined
+              briefing: $.props.manager !== undefined && $.props.career === undefined
             })),
             sound(kickOffCues)
           ).run(focusPitch)

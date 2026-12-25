@@ -33,6 +33,12 @@ The last two arguments put a named rival manager in charge of a side, by id from
 scales the base weights on top of the level given before it, so pass a level
 that suits the manager, for example `Professional` with `IvoKestrel`.
 
+Career rounds use `rivalSetup` in `src/domain/Managers.ts`: from round two the
+manager's signature upgrade takes the place of one random upgrade, so a round
+still brings one upgrade per stage cleared. The simulation below uses the plain
+random `opponentSetup`, so signatures are checked by the career tests rather
+than by these match averages.
+
 Each match uses seed `1000 + n`, and the sides take turns to kick off. The same
 code therefore always gives the same numbers. Two versions of the code are
 compared on the same matches, so a difference comes from the change, not the

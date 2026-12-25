@@ -10,7 +10,6 @@ import {
   eligibleTargets,
   matchSeed,
   newCareer,
-  opponentSetup,
   Upgrade,
   upgradeNeedsTarget,
   upgradeOptions,
@@ -18,24 +17,41 @@ import {
   upgradeTitle
 } from "./domain/Career.ts"
 import {
+  emptyLedger,
+  Ledger,
+  recordRun,
+  type RunRecord
+} from "./domain/Ledger.ts"
+import {
   careerManager,
+  type Manager,
   ManagerId,
+  managerFor,
   managerOf,
-  managers
+  managers,
+  rivalExtras,
+  rivalSetup
 } from "./domain/Managers.ts"
 import { minutesPerTurn, Pace } from "./domain/Match.ts"
 import { Kind, lineUp, otherKindsOf, Piece } from "./domain/Piece.ts"
-import {
-  recordRivalry,
-  RivalryLedger,
-  rivalrySummary
-} from "./domain/Rivalry.ts"
+import { recordRivalry, rivalrySummary } from "./domain/Rivalry.ts"
 import {
   addTallies,
   leadersIn,
   type Tally,
   Tallies
 } from "./domain/Scorebook.ts"
+import {
+  applyTalk,
+  chosenOption,
+  effectIsCost,
+  effectText,
+  matchOrders,
+  matchSubstitution,
+  talkFor,
+  type Talk,
+  type TalkOption
+} from "./domain/Talk.ts"
 import { Game } from "./game/Game.ts"
 import { Opponent } from "./game/GameDef.ts"
 import {
@@ -68,6 +84,7 @@ type Draft = typeof Draft.Type
 const Outcome = Schema.Struct({
   won: Schema.Boolean,
   cleared: Schema.Number,
+  seed: Schema.Number,
   squad: Schema.Array(Piece),
   tallies: Tallies
 })
@@ -82,6 +99,8 @@ export const AppMessage = UiSchema.TaggedEnum({
   ClickedStartCareer: {},
   ClickedContinueCareer: {},
   CompletedDrawSeed: { seed: Schema.Number, forCareer: Schema.Boolean },
+  ClickedTalk: { option: Schema.String },
+  ClickedKickOffMatch: {},
   ClickedUpgrade: { upgrade: Upgrade },
   ClickedReroll: {},
   ClickedCancelUpgrade: {},
@@ -201,27 +220,27 @@ const loadCareer = (): Career | null => {
   }
 }
 
-const RIVALRY_KEY = "chessball.rivalry"
+const LEDGER_KEY = "chessball.ledger"
 
-const saveRivalry = (rivalry: RivalryLedger): void => {
+const saveLedger = (ledger: Ledger): void => {
   try {
     if (typeof localStorage !== "undefined") {
-      localStorage.setItem(RIVALRY_KEY, JSON.stringify(rivalry))
+      localStorage.setItem(LEDGER_KEY, JSON.stringify(ledger))
     }
   } catch {
     return
   }
 }
 
-const loadRivalry = (): RivalryLedger => {
+const loadLedger = (): Ledger => {
   try {
-    if (typeof localStorage === "undefined") return {}
-    const raw = localStorage.getItem(RIVALRY_KEY)
+    if (typeof localStorage === "undefined") return emptyLedger
+    const raw = localStorage.getItem(LEDGER_KEY)
     return raw === null
-      ? {}
-      : Schema.decodeUnknownSync(RivalryLedger)(JSON.parse(raw))
+      ? emptyLedger
+      : Schema.decodeUnknownSync(Ledger)(JSON.parse(raw))
   } catch {
-    return {}
+    return emptyLedger
   }
 }
 
@@ -251,13 +270,16 @@ const AppDef = Html.component({
     mode: Mode,
     opponent: Opponent,
     manager: Schema.NullOr(ManagerId),
-    rivalry: RivalryLedger,
     pace: Pace,
     /** The dice of the match being played. `null` shows the set-up. */
     seed: Schema.NullOr(Schema.Number),
     career: Schema.NullOr(Career),
+    /** Showing the pre-match touchline briefing and decision. */
+    touchline: Schema.Boolean,
     draft: Schema.NullOr(Draft),
     over: Schema.NullOr(Outcome),
+    /** Completed runs and rival records, kept across careers. */
+    ledger: Ledger,
     muted: Schema.Boolean,
     /** This player's place in an online match. */
     seat: Schema.NullOr(Seat),
@@ -307,20 +329,233 @@ const inviteScreen = AppDef.fragment((
   )
 })
 
+const rivalText = (upgrade: Upgrade): string =>
+  upgradeText(upgrade)
+    .replace(/^Choose a [^.]+\. /, "")
+    .replace("Add a Pawn to your squad.", "Adds a Pawn to their squad.")
+    .replace("Your side gets", "Their side gets")
+
+const effectChips = <M>(
+  h: Html.H<M>,
+  effects: TalkOption["effects"]
+) =>
+  h.div.class("talk-effects").children(
+    effects.map((effect, index) =>
+      h.span.key(String(index)).class(
+        "effect-chip",
+        effectIsCost(effect) ? "is-cost" : "is-boon"
+      ).children(effectText(effect))
+    )
+  )
+
+const runSummary = (run: RunRecord): string =>
+  run.champion
+    ? "Last run: champion."
+    : `Last run: out in round ${run.cleared + 1} against ${
+      managerFor(run.seed, run.cleared).name
+    }.`
+
+const ledgerBlock = <M>(h: Html.H<M>, ledger: Ledger) => {
+  const rivals = Object.entries(ledger.rivals)
+    .flatMap(([id, record]) => {
+      const manager = managers.find((candidate) => candidate.id === id)
+      return manager === undefined ? [] : [{ manager, record }]
+    })
+    .sort((a, b) =>
+      (b.record.wins + b.record.losses) - (a.record.wins + a.record.losses)
+    )
+    .slice(0, 4)
+  const last = ledger.runs[0]
+  if (last === undefined && rivals.length === 0) return null
+  const titles = ledger.runs.filter((run) => run.champion).length
+  const tally = (record: { wins: number; losses: number }) =>
+    record.wins === 0 && record.losses === 0
+      ? "Not played yet"
+      : `You ${record.wins}–${record.losses}`
+  return h.section.class("ledger").attr("aria-labelledby", "ledger-title")
+    .children(
+      h.div.class("ledger-head").children(
+        h.h2.attr("id", "ledger-title").children("Club ledger"),
+        h.span.class("ledger-count").children(
+          `${ledger.runs.length} run${
+            ledger.runs.length === 1 ? "" : "s"
+          } · ${titles} title${titles === 1 ? "" : "s"}`
+        )
+      ),
+      last !== undefined &&
+        h.p.class("ledger-last").children(
+          `${runSummary(last)}${
+            last.topScorer === null
+              ? ""
+              : ` Top scorer: ${last.topScorer.name} (${last.topScorer.goals} ${
+                last.topScorer.goals === 1 ? "goal" : "goals"
+              }).`
+          }`
+        ),
+      rivals.length > 0 &&
+        h.ul.class("ledger-list").children(
+          rivals.map(({ manager, record }) =>
+            h.li.key(manager.id).class("ledger-rival").children(
+              RivalCrest(h, manager, "small"),
+              h.span.class("ledger-rival-name").children(
+                h.span.class("ledger-name").children(manager.name),
+                h.span.class("ledger-epithet").children(manager.moniker)
+              ),
+              h.span.class("ledger-record").children(tally(record))
+            )
+          )
+        )
+    )
+}
+
+const rivalCard = AppDef.fragment((
+  h,
+  { manager, rival, ledger }: {
+    readonly manager: Manager
+    readonly rival: ReturnType<typeof rivalSetup>
+    readonly ledger: Ledger
+  }
+) => {
+  const extras = rivalExtras(rival)
+  const upgradeRow = (upgrade: Upgrade, tag: string | null) =>
+    h.div.class("rival-upgrade").children(
+      UpgradeIcon(h, upgrade),
+      h.div.class("rival-upgrade-text").children(
+        h.span.class("rival-upgrade-title").children(
+          tag === null ? upgradeTitle(upgrade) : [
+            h.span.class("rival-signature-tag").children(tag),
+            upgradeTitle(upgrade)
+          ]
+        ),
+        h.span.class("rival-upgrade-detail").children(rivalText(upgrade))
+      )
+    )
+  return h.section.class("rival-card").attr(
+    "aria-label",
+    `Rival manager ${manager.name}`
+  ).children(
+    h.div.class("rival-intro").children(
+      RivalCrest(h, manager, "large"),
+      h.div.class("rival-story").children(
+        h.p.class("rival-club").children(
+          `${manager.club} · ${manager.moniker}`
+        ),
+        h.h2.class("rival-name").children(manager.name),
+        h.blockquote.class("rival-quote").children(
+          `“${manager.lines.Greeting}”`
+        ),
+        h.p.class("rival-creed").children(manager.report),
+        RivalTraits(h, manager),
+        h.p.class("rival-h2h").children(
+          rivalrySummary(manager.id, ledger.rivals[manager.id])
+        )
+      )
+    ),
+    h.div.class("rival-armoury").children(
+      h.p.class("rival-armoury-title").children("What they bring"),
+      rival.signature !== null && upgradeRow(rival.signature, "Signature"),
+      extras.length > 0
+        ? extras.map((upgrade, index) =>
+          h.div.key(`extra-${index}`).children(upgradeRow(upgrade, null))
+        )
+        : null,
+      rival.signature === null && extras.length === 0 &&
+        h.p.class("rival-plain").children(
+          rival.neutralised === null
+            ? "No upgrades to speak of. Just eight pieces and a plan."
+            : "Nothing left but the basics. Your scouts saw to that."
+        ),
+      rival.neutralised !== null &&
+        h.p.class("rival-scouted").children(
+          `Scouted away this match: ${upgradeTitle(rival.neutralised)}`
+        )
+    )
+  )
+})
+
+const talkPanel = AppDef.fragment((
+  h,
+  { talk, chosen }: {
+    readonly talk: Talk
+    readonly chosen: TalkOption | undefined
+  }
+) =>
+  h.section.class(
+    "talk-card",
+    chosen !== undefined && "is-settled"
+  ).attr("aria-labelledby", "talk-title").children(
+    h.p.class("career-kicker").children("Touchline decision"),
+    h.h2.attr("id", "talk-title").children(talk.title),
+    h.p.class("talk-prompt").children(talk.prompt),
+    h.div.class("talk-options").children(
+      talk.options.map((option) => {
+        const locked = chosen?.id === option.id
+        return h.button.key(option.id).attr("type", "button")
+          .class("talk-option", locked && "is-chosen")
+          .disabled(chosen !== undefined)
+          .on("click", AppMessage.ClickedTalk({ option: option.id }))
+          .children(
+            h.span.class("talk-option-title").children(option.title),
+            h.span.class("talk-option-text").children(option.text),
+            effectChips(h, option.effects),
+            locked && h.span.class("talk-locked").children("Locked in")
+          )
+      })
+    )
+  )
+)
+
+const briefingScreen = AppDef.fragment((
+  h,
+  { career, ledger }: { readonly career: Career; readonly ledger: Ledger }
+) => {
+  const manager = managerFor(career.seed, career.round)
+  const rival = rivalSetup(career)
+  const talk = talkFor(career)
+  const chosen = chosenOption(talk, career.talk)
+  return h.main.class("career-screen").children(
+    h.div.class("career-head").children(
+      h.div.children(
+        h.p.class("career-kicker").children(
+          `Career · Round ${career.round + 1} of ${CAREER_ROUNDS} · Matchday`
+        ),
+        h.h1("The touchline"),
+        h.p.class("career-next").children(
+          `Facing ${manager.name}, ${manager.moniker} · ${manager.level} opposition`
+        )
+      ),
+      h.button.attr("type", "button").class("button button-quiet")
+        .on("click", AppMessage.ClickedAbandonCareer()).children(
+          "Abandon run"
+        )
+    ),
+    rivalCard(h, { manager, rival, ledger }),
+    talkPanel(h, { talk, chosen }),
+    chosen !== undefined && h.div.class("briefing-actions").children(
+      h.button.attr("type", "button").class(
+        "button button-primary button-large"
+      ).on("click", AppMessage.ClickedKickOffMatch()).children(
+        `Kick off round ${career.round + 1}`
+      )
+    )
+  )
+})
+
 const setUp = AppDef.fragment((
   h,
   model: {
     readonly mode: Mode
     readonly opponent: Opponent
     readonly manager: ManagerId | null
-    readonly rivalry: RivalryLedger
     readonly pace: Pace
     readonly career: Career | null
+    readonly ledger: Ledger
     readonly seating: boolean
     readonly problem: RoomProblem | null
   }
 ) => {
   const saved = model.career
+  const savedRival = saved === null ? null : rivalSetup(saved)
   const quick = model.mode === "Quick"
   return h.main.class("setup").children(
     h.div.class("setup-board").attr("aria-hidden", "true").children(
@@ -381,13 +616,13 @@ const setUp = AppDef.fragment((
           )
         )
         : h.p.class("setup-career-blurb").children(
-          `${CAREER_ROUNDS} matches against rising opposition, each with their own manager and style. Win a match to draft an upgrade for one of your pieces or your squad; opponents gain one random upgrade for every stage you have cleared. A loss ends the run; level matches are settled on penalties.`
+          `${CAREER_ROUNDS} matches against rising opposition, each round led by its own rival manager with a style and a signature trick. Before every match, make a touchline decision that shapes the odds. Win to draft an upgrade for your squad; a loss ends the run, and level matches are settled on penalties. Completed runs and your record against each rival go in the club ledger.`
         ),
       quick && model.manager !== null &&
         rivalDossier(
           h,
           managerOf(model.manager),
-          model.rivalry[model.manager]
+          model.ledger.rivals[model.manager]
         ),
       quick && h.fieldset.children(
         h.legend("Or play a person"),
@@ -443,35 +678,42 @@ const setUp = AppDef.fragment((
             ),
           problemText(h, model.problem)
         )
-        : saved !== null
-        ? h.div.class("career-save").children(
-          h.p.class("career-save-text").children(
-            `Saved run · Round ${
-              Math.min(saved.round + 1, CAREER_ROUNDS)
-            } of ${CAREER_ROUNDS} · ${saved.squad.length} pieces${
-              saved.pending ? " · upgrade waiting" : ""
-            }`
-          ),
-          h.div.class("setup-actions").children(
-            h.button.attr("type", "button").class(
-              "button button-primary button-large"
-            ).on("click", AppMessage.ClickedContinueCareer()).children(
-              saved.pending ? "Choose upgrade" : "Continue career"
-            ),
-            h.button.attr("type", "button").class("button button-quiet")
-              .on("click", AppMessage.ClickedStartCareer()).children(
-                "New career"
+        : h.div.class("career-entry").children(
+          saved !== null
+            ? h.div.class("career-save").children(
+              h.p.class("career-save-text").children(
+                `Saved run · Round ${
+                  Math.min(saved.round + 1, CAREER_ROUNDS)
+                } of ${CAREER_ROUNDS} · ${saved.squad.length} pieces${
+                  saved.pending
+                    ? " · upgrade waiting"
+                    : savedRival === null
+                    ? ""
+                    : ` · next: ${savedRival.manager.name}, ${savedRival.manager.moniker}`
+                }`
               ),
-            h.button.attr("type", "button").class("button button-quiet")
-              .on("click", AppMessage.ClickedAbandonCareer()).children(
-                "Abandon"
+              h.div.class("setup-actions").children(
+                h.button.attr("type", "button").class(
+                  "button button-primary button-large"
+                ).on("click", AppMessage.ClickedContinueCareer()).children(
+                  saved.pending ? "Choose upgrade" : "Continue career"
+                ),
+                h.button.attr("type", "button").class("button button-quiet")
+                  .on("click", AppMessage.ClickedStartCareer()).children(
+                    "New career"
+                  ),
+                h.button.attr("type", "button").class("button button-quiet")
+                  .on("click", AppMessage.ClickedAbandonCareer()).children(
+                    "Abandon"
+                  )
               )
-          )
-        )
-        : h.button.attr("type", "button").class(
-          "button button-primary button-large"
-        ).on("click", AppMessage.ClickedStartCareer()).children(
-          "Start career"
+            )
+            : h.button.attr("type", "button").class(
+              "button button-primary button-large"
+            ).on("click", AppMessage.ClickedStartCareer()).children(
+              "Start career"
+            ),
+          ledgerBlock(h, model.ledger)
         )
     )
   )
@@ -481,13 +723,14 @@ const draftScreen = AppDef.fragment((
   h,
   career: Career,
   draft: Draft,
-  rivalry: RivalryLedger
+  ledger: Ledger
 ) => {
   const chosen = draft.chosen
   const cleared = career.round
-  const nextOpponent = opponentSetup(career)
-  const nextUpgrades = nextOpponent.upgrades.map(upgradeTitle).join(", ")
-  const nextRival = managerOf(careerManager(career.round))
+  const nextRivalSetup = rivalSetup(career)
+  const nextRival = nextRivalSetup.manager
+  const nextUpgrades = nextRivalSetup.upgrades.map(upgradeTitle).join(", ")
+  const beaten = cleared > 0 ? managerFor(career.seed, cleared - 1) : undefined
   return h.main.class("career-screen").children(
     h.div.class("career-head").children(
       h.div.children(
@@ -505,9 +748,9 @@ const draftScreen = AppDef.fragment((
           `Next: Round ${Math.min(career.round + 1, CAREER_ROUNDS)} · ${
             nextRival.name
           }, ${nextRival.moniker} (${nextRival.level}) with ${
-            career.round
-          } random upgrade${
-            career.round === 1 ? "" : "s"
+            nextRivalSetup.upgrades.length
+          } upgrade${
+            nextRivalSetup.upgrades.length === 1 ? "" : "s"
           }${nextUpgrades.length > 0 ? `: ${nextUpgrades}` : ""}`
         )
       ),
@@ -516,6 +759,17 @@ const draftScreen = AppDef.fragment((
           "Abandon run"
         )
     ),
+    beaten !== undefined && h.blockquote.class("vanquished").children(
+      RivalCrest(h, beaten, "small"),
+      h.span.class("vanquished-text").children(
+        h.span.class("vanquished-quote").children(
+          `“${beaten.lines.FullTimeLost}”`
+        ),
+        h.span.class("vanquished-name").children(
+          `— ${beaten.name}, ${beaten.moniker}`
+        )
+      )
+    ),
     h.aside.class("next-rival").style({ "--manager": nextRival.colour })
       .children(
         RivalCrest(h, nextRival, "medium"),
@@ -523,7 +777,7 @@ const draftScreen = AppDef.fragment((
           h.p.class("next-rival-report").children(nextRival.report),
           RivalTraits(h, nextRival),
           h.p.class("next-rival-line").children(
-            rivalrySummary(nextRival.id, rivalry[nextRival.id])
+            rivalrySummary(nextRival.id, ledger.rivals[nextRival.id])
           )
         )
       ),
@@ -533,7 +787,7 @@ const draftScreen = AppDef.fragment((
         h.button.attr("type", "button").class(
           "button button-primary button-large"
         ).on("click", AppMessage.ClickedNextMatch()).children(
-          `Kick off round ${Math.min(career.round + 1, CAREER_ROUNDS)}`
+          `To matchday ${Math.min(career.round + 1, CAREER_ROUNDS)}`
         )
       )
       : chosen !== null
@@ -663,41 +917,56 @@ const overScreen = AppDef.fragment((
   h,
   over: Outcome
 ) => {
-  const stopper = over.won ? undefined : managers[over.cleared]
+  const lastRound = over.won ? CAREER_ROUNDS - 1 : over.cleared
+  const last = managerFor(over.seed, lastRound)
+  const road = Array.from({ length: lastRound + 1 }, (_, round) => ({
+    round,
+    manager: managerFor(over.seed, round),
+    won: over.won || round < over.cleared
+  }))
+  const quote = over.won ? last.lines.FullTimeLost : last.lines.FullTimeWon
   return h.main.class("career-screen").children(
     h.section.class("career-over").children(
       h.p.class("career-kicker").children("Career"),
-      h.h1(over.won ? "Gauntlet cleared" : "Run over"),
+      h.h1(over.won ? "Champions" : "Run over"),
       h.p.class("career-lead").children(
         over.won
           ? `You won all ${CAREER_ROUNDS} matches and built a squad worth remembering.`
           : `You won ${over.cleared} of ${CAREER_ROUNDS} matches before the run ended.`
       ),
-      h.ol.class("run-rivals").attr("aria-label", "The gauntlet").children(
-        managers.map((manager, index) =>
-          h.li.key(manager.id).class(
-            "run-rival",
-            index < over.cleared && "is-beaten",
-            stopper?.id === manager.id && "is-nemesis"
-          ).style({ "--manager": manager.colour }).children(
-            RivalCrest(h, manager, "small"),
-            h.span.class("run-rival-copy").children(
-              h.span.class("run-rival-name").children(manager.name),
-              h.span.class("run-rival-moniker").children(
-                stopper?.id === manager.id
-                  ? `${manager.moniker} · stopped you`
-                  : manager.moniker
-              )
-            )
+      h.blockquote.class("final-word").children(
+        RivalCrest(h, last, "large"),
+        h.span.class("final-word-text").children(
+          h.span.class("final-word-quote").children(`“${quote}”`),
+          h.span.class("final-word-name").children(
+            `— ${last.name}, ${last.moniker}`
           )
         )
       ),
-      stopper !== undefined && h.p.class("run-nemesis").children(
-        h.span.class("run-nemesis-speaker").children(
-          `${stopper.shortName}: `
+      h.section.class("run-road").attr("aria-labelledby", "run-road-title")
+        .children(
+          h.h2.attr("id", "run-road-title").children(
+            over.won ? "The road to the title" : "The road"
+          ),
+          h.ol.class("road-list").children(
+            road.map(({ round, manager, won }) =>
+              h.li.key(String(round)).class(
+                "road-step",
+                won ? "is-win" : "is-loss"
+              ).children(
+                h.span.class("road-round").children(`Round ${round + 1}`),
+                RivalCrest(h, manager, "small"),
+                h.span.class("road-name").children(
+                  h.span.class("road-manager").children(manager.name),
+                  h.span.class("road-epithet").children(
+                    `${manager.moniker} · ${manager.club}`
+                  )
+                ),
+                h.span.class("road-result").children(won ? "Won" : "Out")
+              )
+            )
+          )
         ),
-        stopper.lines.FullTimeWon
-      ),
       awardList(h, over),
       h.button.attr("type", "button").class(
         "button button-primary button-large"
@@ -723,7 +992,8 @@ const applyDraft = (
     squad: applied.squad,
     orders: applied.orders,
     substitution: applied.substitution,
-    pending: false
+    pending: false,
+    extraDraft: false
   }
   saveCareer(next)
   return {
@@ -742,12 +1012,13 @@ export const App = AppDef.make({
       mode: saved === null ? "Quick" as const : "Career" as const,
       opponent: openingRival.level,
       manager: openingRival.id,
-      rivalry: loadRivalry(),
       pace: saved?.pace ?? "Rapid" as const,
       seed: null,
       career: saved,
+      touchline: false,
       draft: null,
       over: null,
+      ledger: loadLedger(),
       muted: loadMuted(),
       seat: invite === null ? null : savedSeat(invite),
       invite,
@@ -800,18 +1071,20 @@ export const App = AppDef.make({
             chosen: null,
             applied: null
           },
+          touchline: false,
           over: null,
           seed: null
         })
       }
       return $.evolve({
-        seed: matchSeed(career),
+        touchline: true,
         draft: null,
-        over: null
+        over: null,
+        seed: null
       })
     },
     CompletedDrawSeed: ($, { seed, forCareer }) => {
-      if (!forCareer) return $.evolve({ seed })
+      if (!forCareer) return $.evolve({ seed, touchline: false })
       const career = newCareer({
         seed,
         pace: $.model.pace,
@@ -820,10 +1093,26 @@ export const App = AppDef.make({
       saveCareer(career)
       return $.evolve({
         career,
+        touchline: true,
         draft: null,
         over: null,
-        seed: matchSeed(career)
+        seed: null
       })
+    },
+    ClickedTalk: ($, { option }) => {
+      const { career, touchline } = $.model
+      if (career === null || !touchline || career.talk !== null) return $.model
+      const talk = talkFor(career)
+      const picked = talk.options.find((candidate) => candidate.id === option)
+      if (picked === undefined) return $.model
+      const next = applyTalk(career, picked)
+      saveCareer(next)
+      return $.evolve({ career: next })
+    },
+    ClickedKickOffMatch: ($) => {
+      const { career, touchline } = $.model
+      if (career === null || !touchline || career.talk === null) return $.model
+      return $.evolve({ seed: matchSeed(career), touchline: false })
     },
     ClickedUpgrade: ($, { upgrade }) => {
       const { career, draft } = $.model
@@ -875,53 +1164,68 @@ export const App = AppDef.make({
       if (career === null || draft === null || draft.applied === null) {
         return $.model
       }
-      return $.evolve({ seed: matchSeed(career), draft: null })
+      return $.evolve({ seed: null, draft: null, touchline: true })
     },
     ClickedAbandonCareer: ($) => {
       clearCareer()
       return $.evolve({
         career: null,
         seed: null,
+        touchline: false,
         draft: null,
         over: null
       })
     },
     ClickedBackToSetup: ($) =>
-      $.evolve({ seed: null, draft: null, over: null }),
+      $.evolve({ seed: null, touchline: false, draft: null, over: null }),
     CareerFinished: ($, { won, tallies: played }) => {
       const { career } = $.model
       if (career === null) return $.model
       const { squad } = career
       const tallies = addTallies(career.tallies, played, squad)
-      if (!won) {
+      const finish = (
+        champion: boolean,
+        cleared: number,
+        ledger: Ledger
+      ) => {
+        const recorded = recordRun(ledger, {
+          seed: career.seed,
+          champion,
+          cleared,
+          squad,
+          tallies
+        })
+        saveLedger(recorded)
         clearCareer()
         return $.evolve({
           career: null,
           seed: null,
+          touchline: false,
           draft: null,
-          over: { won: false, cleared: career.round, squad, tallies }
+          ledger: recorded,
+          over: { won: champion, cleared, seed: career.seed, squad, tallies }
         })
       }
+      if (!won) return finish(false, career.round, $.model.ledger)
       if (career.round + 1 >= CAREER_ROUNDS) {
-        clearCareer()
-        return $.evolve({
-          career: null,
-          seed: null,
-          draft: null,
-          over: { won: true, cleared: CAREER_ROUNDS, squad, tallies }
-        })
+        return finish(true, CAREER_ROUNDS, $.model.ledger)
       }
       const completedRound = career.round
-      const next = {
+      const next: Career = {
         ...career,
         round: career.round + 1,
         pending: true,
-        tallies
+        tallies,
+        bonusOrders: 0,
+        bonusSubstitution: false,
+        talk: null,
+        blocked: false
       }
       saveCareer(next)
       return $.evolve({
         career: next,
         seed: null,
+        touchline: false,
         over: null,
         draft: {
           options: upgradeOptions(next, completedRound),
@@ -931,18 +1235,20 @@ export const App = AppDef.make({
       })
     },
     RivalrySettled: ($, { manager, won, goalsFor, goalsAgainst }) => {
-      const rivalry = recordRivalry($.model.rivalry, manager, {
+      const rivals = recordRivalry($.model.ledger.rivals, manager, {
         won,
         goalsFor,
         goalsAgainst
       })
-      saveRivalry(rivalry)
-      return $.evolve({ rivalry })
+      const ledger = { ...$.model.ledger, rivals }
+      saveLedger(ledger)
+      return $.evolve({ ledger })
     },
     LeftGame: ($) => {
       const { seat } = $.model
       const left = $.evolve({
         seed: null,
+        touchline: false,
         draft: null,
         over: null,
         seat: null,
@@ -960,19 +1266,19 @@ export const App = AppDef.make({
   head: () => [Head.title("Chess Ball")],
 
   view: (h, model) => {
-    const opponent = model.career === null
+    const careerRivalSetup = model.career === null
       ? undefined
-      : opponentSetup(model.career)
-    const careerRival = model.career === null
-      ? undefined
-      : careerManager(model.career.round)
+      : rivalSetup(model.career)
+    const careerRival = careerRivalSetup?.manager.id
     const careerRecord = careerRival === undefined
       ? undefined
-      : model.rivalry[careerRival]
+      : model.ledger.rivals[careerRival]
     const quickRival = model.opponent === "Friend" || model.opponent === "Online"
       ? null
       : model.manager
-    const quickRecord = quickRival === null ? undefined : model.rivalry[quickRival]
+    const quickRecord = quickRival === null
+      ? undefined
+      : model.ledger.rivals[quickRival]
     const onEmit = {
       Left: () => AppMessage.LeftGame(),
       CareerFinished: () => AppMessage.LeftGame(),
@@ -987,7 +1293,20 @@ export const App = AppDef.make({
         AppMessage.RivalrySettled({ manager, won, goalsFor, goalsAgainst }),
       ToggledSound: () => AppMessage.ToggledSound()
     }
-    return h.div.class("app").children(
+    const screen = model.seat !== null
+      ? "online"
+      : model.invite !== null
+      ? "invite"
+      : model.seed !== null
+      ? "game"
+      : model.touchline && model.career !== null
+      ? "touchline"
+      : model.draft !== null && model.career !== null
+      ? "draft"
+      : model.over !== null
+      ? "over"
+      : "setup"
+    return h.div.class("app").attr("data-screen", screen).children(
       model.seat !== null
         ? Game(h, {
           key: model.seat.code,
@@ -1004,7 +1323,7 @@ export const App = AppDef.make({
         ? inviteScreen(h, model)
         : model.seed !== null
         ? model.mode === "Career" && model.career !== null &&
-            opponent !== undefined && careerRival !== undefined
+            careerRivalSetup !== undefined && careerRival !== undefined
           ? Game(h, {
             key: String(model.seed),
             props: {
@@ -1018,10 +1337,10 @@ export const App = AppDef.make({
                 round: model.career.round,
                 rounds: CAREER_ROUNDS,
                 squad: model.career.squad,
-                orders: model.career.orders,
-                substitution: model.career.substitution,
-                opponentSquad: opponent.squad,
-                opponentOrders: opponent.orders
+                orders: matchOrders(model.career),
+                substitution: matchSubstitution(model.career),
+                opponentSquad: careerRivalSetup.squad,
+                opponentOrders: careerRivalSetup.orders
               }
             },
             onEmit: {
@@ -1042,8 +1361,10 @@ export const App = AppDef.make({
             },
             onEmit
           })
+        : model.touchline && model.career !== null
+        ? briefingScreen(h, { career: model.career, ledger: model.ledger })
         : model.draft !== null && model.career !== null
-        ? draftScreen(h, model.career, model.draft, model.rivalry)
+        ? draftScreen(h, model.career, model.draft, model.ledger)
         : model.over !== null
         ? overScreen(h, model.over)
         : setUp(h, model)

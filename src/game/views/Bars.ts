@@ -1,3 +1,4 @@
+import { managerOf } from "../../domain/Managers.ts"
 import { GameDef, GameMessage, type GameModel } from "../GameDef.ts"
 import { hasAbility } from "../../domain/Piece.ts"
 import {
@@ -50,7 +51,11 @@ export const scoreboard = GameDef.fragment((h, model: GameModel) => {
         turnClock(h, model),
         career !== undefined &&
           h.span.class("clock-round").children(
-            `Round ${career.round + 1}/${career.rounds}`
+            `Round ${career.round + 1}/${career.rounds}${
+              h.props.manager === undefined
+                ? ""
+                : ` · vs ${managerOf(h.props.manager).shortName}`
+            }`
           )
       ),
       team("Ebony")

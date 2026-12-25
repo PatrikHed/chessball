@@ -23,17 +23,25 @@ import {
   profiles,
   type Ranges
 } from "./Piece.ts"
-import { careerManagers, managerOf } from "./Managers.ts"
 import type { Level } from "./Rival.ts"
+import { mixSeeds, pickRandom, seededRandom } from "./Random.ts"
 import { Tallies } from "./Scorebook.ts"
 
 export const CAREER_ROUNDS = 8
 export const MAX_EXTRA_ORDERS = 3
 export const MAX_SHOT_RANGE = 4
+const DRAFT_SIZE = 3
 
-export const careerLevels: ReadonlyArray<Level> = careerManagers.map(
-  (id) => managerOf(id).level
-)
+export const careerLevels: ReadonlyArray<Level> = [
+  "Amateur",
+  "Amateur",
+  "Professional",
+  "Professional",
+  "Professional",
+  "Grandmaster",
+  "Grandmaster",
+  "Grandmaster"
+]
 
 export const UpgradableKind = Schema.Literals([
   "Queen",
@@ -151,61 +159,67 @@ export const Career = Schema.Struct({
   substitution: Schema.Boolean,
   /** Draft rerolls left this run. */
   rerolls: Schema.Number,
+  /** Extra or missing orders for the next match only. */
+  bonusOrders: Schema.Number.pipe(
+    Schema.withDecodingDefaultKey(Effect.succeed(0))
+  ),
+  /** A substitution for the next match only. */
+  bonusSubstitution: Schema.Boolean.pipe(
+    Schema.withDecodingDefaultKey(Effect.succeed(false))
+  ),
+  /** The touchline decision taken before the next match, if any. */
+  talk: Schema.NullOr(Schema.String).pipe(
+    Schema.withDecodingDefaultKey(Effect.succeed(null))
+  ),
+  /** Whether the next opponent has had one upgrade scouted away. */
+  blocked: Schema.Boolean.pipe(
+    Schema.withDecodingDefaultKey(Effect.succeed(false))
+  ),
+  /** Whether the next draft offers one extra card. */
+  extraDraft: Schema.Boolean.pipe(
+    Schema.withDecodingDefaultKey(Effect.succeed(false))
+  ),
   /** What the squad did in the matches so far. Older saves have none. */
   tallies: Tallies.pipe(Schema.withDecodingDefaultKey(Effect.succeed({})))
 })
 export type Career = typeof Career.Type
+
+export const emptyCareer = (options: {
+  readonly seed: number
+  readonly pace: Pace
+  readonly side?: Side
+}): Career => ({
+  seed: options.seed,
+  pace: options.pace,
+  round: 0,
+  pending: false,
+  squad: lineUp(options.side ?? "Ivory"),
+  orders: 0,
+  substitution: false,
+  rerolls: 0,
+  bonusOrders: 0,
+  bonusSubstitution: false,
+  talk: null,
+  blocked: false,
+  extraDraft: false,
+  tallies: {}
+})
 
 export const newCareer = (options: {
   readonly seed: number
   readonly pace: Pace
   readonly squad: ReadonlyArray<Piece>
 }): Career => ({
-  seed: options.seed,
-  pace: options.pace,
-  round: 0,
-  pending: false,
+  ...emptyCareer({ seed: options.seed, pace: options.pace }),
   squad: options.squad,
-  orders: 0,
-  substitution: false,
-  rerolls: 1,
-  tallies: {}
+  rerolls: 1
 })
-
-export const mixSeeds = (...values: ReadonlyArray<number>): number => {
-  let hash = 2166136261
-  for (const value of values) {
-    hash ^= value | 0
-    hash = Math.imul(hash, 16777619)
-    hash ^= hash >>> 13
-    hash = Math.imul(hash, 1274126177)
-  }
-  return (hash >>> 0) || 1
-}
-
-export const seededRandom = (seed: number): (() => number) => {
-  let state = seed | 0
-  return () => {
-    state = (state + 0x6d2b79f5) | 0
-    let t = Math.imul(state ^ (state >>> 15), 1 | state)
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
-  }
-}
 
 export const matchSeed = (career: Pick<Career, "seed" | "round">): number =>
   mixSeeds(career.seed, career.round + 1)
 
 export const careerLevel = (career: Pick<Career, "round">): Level =>
   careerLevels[Math.min(career.round, careerLevels.length - 1)]!
-
-const pickRandom = <A>(
-  items: ReadonlyArray<A>,
-  random: () => number
-): A | undefined =>
-  items.length === 0
-    ? undefined
-    : items[Math.floor(random() * items.length)]
 
 const nonKings = (squad: ReadonlyArray<Piece>): ReadonlyArray<Piece> =>
   squad.filter((piece) => piece.kind !== "King")
@@ -354,7 +368,7 @@ const allUpgrades = (): ReadonlyArray<Upgrade> => [
 export const upgradeOptions = (
   career: Pick<
     Career,
-    "seed" | "squad" | "orders" | "substitution" | "rerolls"
+    "seed" | "squad" | "orders" | "substitution" | "rerolls" | "extraDraft"
   >,
   completedRound: number
 ): ReadonlyArray<Upgrade> => {
@@ -365,7 +379,8 @@ export const upgradeOptions = (
     validUpgrade(career, upgrade)
   )
   const picked: Array<Upgrade> = []
-  while (picked.length < 3 && pool.length > 0) {
+  const size = career.extraDraft ? DRAFT_SIZE + 1 : DRAFT_SIZE
+  while (picked.length < size && pool.length > 0) {
     const index = Math.floor(random() * pool.length)
     picked.push(pool.splice(index, 1)[0]!)
   }
@@ -492,28 +507,27 @@ const worthOf = (squad: ReadonlyArray<Piece>): number =>
   squad.flatMap(({ kinds }) => kinds)
     .reduce((total, kind) => total + worth[kind], 0)
 
+export interface GrownOpponent {
+  readonly state: Career
+  readonly steps: ReadonlyArray<{
+    readonly state: Career
+    readonly upgrade: Upgrade
+  }>
+}
+
 /**
- * The squad a career opponent brings: one random upgrade for every stage
- * cleared. A replacement that leaves it with a worse piece is drawn again.
+ * Adds `count` random upgrades to a squad, the way a career opponent does. A
+ * replacement that would leave the squad with a worse piece is drawn again.
  */
-export const opponentSetup = (
-  career: Pick<Career, "seed" | "pace" | "round">,
-  side: Side = "Ebony"
-): OpponentSetup => {
-  const random = seededRandom(mixSeeds(career.seed, 0x0bb0))
-  let state: Career = {
-    seed: career.seed,
-    pace: career.pace,
-    round: 0,
-    pending: false,
-    squad: lineUp(side),
-    orders: 0,
-    substitution: false,
-    rerolls: 0,
-    tallies: {}
-  }
-  const upgrades: Array<Upgrade> = []
-  for (let level = 0; level < career.round; level++) {
+export const growOpponent = (
+  start: Career,
+  count: number,
+  random: () => number
+): GrownOpponent => {
+  let state = start
+  const steps: Array<{ readonly state: Career; readonly upgrade: Upgrade }> =
+    []
+  for (let level = 0; level < count; level++) {
     state = { ...state, round: level }
     const before = worthOf(state.squad)
     let pool = allUpgrades().filter((upgrade) =>
@@ -536,11 +550,32 @@ export const opponentSetup = (
         orders: applied.orders,
         substitution: applied.substitution
       }
-      upgrades.push(upgrade)
+      steps.push({ state, upgrade })
       break
     }
   }
-  return { squad: state.squad, orders: state.orders, upgrades }
+  return { state, steps }
+}
+
+/**
+ * The squad a career opponent brings: one random upgrade for every stage
+ * cleared.
+ */
+export const opponentSetup = (
+  career: Pick<Career, "seed" | "pace" | "round">,
+  side: Side = "Ebony"
+): OpponentSetup => {
+  const random = seededRandom(mixSeeds(career.seed, 0x0bb0))
+  const grown = growOpponent(
+    emptyCareer({ seed: career.seed, pace: career.pace, side }),
+    career.round,
+    random
+  )
+  return {
+    squad: grown.state.squad,
+    orders: grown.state.orders,
+    upgrades: grown.steps.map(({ upgrade }) => upgrade)
+  }
 }
 
 export const upgradeNeedsTarget = (upgrade: Upgrade): boolean =>

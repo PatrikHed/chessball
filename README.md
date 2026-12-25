@@ -17,17 +17,30 @@ dugout as it unfolds, and your head-to-head record against each of them is kept
 in the browser. A quick match lets you pick any of the eight; the career is a
 gauntlet through all of them, from The Caretaker to The Maestro.
 
-There is also a **career**: eight matches against rising opposition that gains
-one random upgrade for every stage you have cleared, drafting an upgrade after
-every win (with one draft reroll per run). Add an extra pawn or an
-extra order a turn, give a piece a side-step, back-step, checkers jump,
-off-the-ball tackle, Dribbler/Garrincha dodge, Tireless tackling, Cannon shot,
-Keeper's reach or Captain's armband rally, give the King Long passer, unlock a
-substitution, move a Pawn closer to promotion, extend a piece's range, let it
-act twice a turn, replace a piece, or merge two pieces' moves into one. A loss ends
-the run; level matches are settled on penalties, and progress is saved in the browser.
-When a run ends you see its top scorer, assister, passer, tackler, interceptor and
-keeper.
+In the **career** you meet each rival at **The touchline** before every match.
+From round two, every manager brings a signature upgrade that fits their style
+on top of one random upgrade for every stage you have cleared: Pim Okafor gives
+his Queen Cannon shot, Mirela Voss gives her King Keeper's reach, Ivo Kestrel
+makes his Rook Tireless, Cato Vale hands his Queen the armband, and so on. Read
+their dossier and what they bring, then make one touchline decision from eight
+dilemmas: a promise or a gamble with concrete effects such as an extra order or
+a free substitution for one match, a draft reroll or extra draft card, a
+permanent extra order paid for with a tired next match, or a scouting report
+that cancels one of their upgrades. The scouted trick shows on their card
+straight away.
+
+Win a match to draft an upgrade (with one draft reroll per run to start), and
+add an extra pawn or an extra order a turn, give a piece a side-step, back-step,
+checkers jump, off-the-ball tackle, Dribbler/Garrincha dodge, Tireless tackling,
+Cannon shot, Keeper's reach or Captain's armband rally, give the King Long
+passer, unlock a substitution, move a Pawn closer to promotion, extend a
+piece's range, let it act twice a turn, replace a piece, or merge two pieces'
+moves into one. A loss ends the run; level matches are settled on penalties, and
+progress is saved in the browser. When a run ends you see the rival who had the
+last word, the road of every manager you faced on the way, and your top scorer,
+assister, passer, tackler, interceptor and keeper. Completed runs and your
+head-to-head record against every manager stay in the **club ledger** on the
+set-up screen, so the next run has old scores to settle.
 
 To run it yourself:
 
@@ -93,7 +106,7 @@ when your friend joins, and you kick off as Ivory. A rematch swaps who kicks off
 
 | Path | Holds |
 | --- | --- |
-| `src/domain` | The game without a screen: board, pieces, match, rules, career upgrades, scorebook and the computer player |
+| `src/domain` | The game without a screen: board, pieces, match, rules, career upgrades, rival managers, touchline decisions, club ledger, scorebook and the computer player |
 | `src/game` | The match as an Effect UI component: model, messages, update and views |
 | `src/online` | What the browser and server agree on, and the match room as pure functions |
 | `src/server/worker.ts` | The Cloudflare Worker, with one Durable Object per online match |

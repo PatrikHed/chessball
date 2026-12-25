@@ -1,6 +1,14 @@
 import { Schema } from "effect"
 import type { Side } from "./Board.ts"
-import type { Match } from "./Match.ts"
+import {
+  applyUpgrade,
+  emptyCareer,
+  growOpponent,
+  Upgrade
+} from "./Career.ts"
+import type { Match, Pace } from "./Match.ts"
+import type { Kind, Piece } from "./Piece.ts"
+import { mixSeeds, seededRandom } from "./Random.ts"
 import type { Level, Style } from "./Rival.ts"
 import { type MatchEvent, pieceById } from "./Rules.ts"
 
@@ -33,11 +41,17 @@ export const ManagerId = Schema.Literals([
 ])
 export type ManagerId = typeof ManagerId.Type
 
+export interface Signature {
+  readonly upgrade: Upgrade
+  readonly target: (squad: ReadonlyArray<Piece>) => string | null
+}
+
 export interface Manager {
   readonly id: ManagerId
   readonly name: string
   readonly shortName: string
   readonly moniker: string
+  readonly club: string
   readonly level: Level
   readonly crest: string
   readonly colour: string
@@ -46,8 +60,14 @@ export interface Manager {
   readonly strengths: ReadonlyArray<string>
   readonly edge: string
   readonly style: Style
+  readonly signature: Signature | null
   readonly lines: Record<RivalMoment, string>
 }
+
+const aimedAt = (kind: Kind): ((squad: ReadonlyArray<Piece>) => string | null) =>
+  (squad) => squad.find((piece) => piece.kind === kind)?.id ?? null
+
+const noTarget = (): null => null
 
 export const managers: ReadonlyArray<Manager> = [
   {
@@ -55,6 +75,7 @@ export const managers: ReadonlyArray<Manager> = [
     name: "Greta Holm",
     shortName: "Holm",
     moniker: "The Caretaker",
+    club: "Holm House",
     level: "Amateur",
     crest: "GH",
     colour: "#8fcfb8",
@@ -71,6 +92,10 @@ export const managers: ReadonlyArray<Manager> = [
       threat: 0.65,
       openings: 0.7,
       upfield: 0.85
+    },
+    signature: {
+      upgrade: Upgrade.LongPasser(),
+      target: aimedAt("King")
     },
     lines: {
       Greeting: "Welcome. I've made sure everything is tidy at the back.",
@@ -93,6 +118,7 @@ export const managers: ReadonlyArray<Manager> = [
     name: "Pim Okafor",
     shortName: "Okafor",
     moniker: "The Showman",
+    club: "Okafor City",
     level: "Amateur",
     crest: "PO",
     colour: "#ffb454",
@@ -109,6 +135,10 @@ export const managers: ReadonlyArray<Manager> = [
       cover: 0.45,
       shape: 0.45,
       press: 1.15
+    },
+    signature: {
+      upgrade: Upgrade.CannonShot(),
+      target: aimedAt("Queen")
     },
     lines: {
       Greeting: "Hope you came for goals, because I only know one way.",
@@ -131,6 +161,7 @@ export const managers: ReadonlyArray<Manager> = [
     name: "Bastian Rook",
     shortName: "Rook",
     moniker: "The Fox",
+    club: "Rookwood",
     level: "Professional",
     crest: "BR",
     colour: "#c39bff",
@@ -150,6 +181,10 @@ export const managers: ReadonlyArray<Manager> = [
       upfield: 1.2,
       unmarked: 1.4,
       possession: 0.8
+    },
+    signature: {
+      upgrade: Upgrade.ExtraRange({ range: "Move" }),
+      target: aimedAt("Queen")
     },
     lines: {
       Greeting: "Go on then. Bring the ball. I'll be right here.",
@@ -172,6 +207,7 @@ export const managers: ReadonlyArray<Manager> = [
     name: "Mirela Voss",
     shortName: "Voss",
     moniker: "The Iron Wall",
+    club: "Voss Bastion",
     level: "Professional",
     crest: "MV",
     colour: "#93adff",
@@ -190,6 +226,10 @@ export const managers: ReadonlyArray<Manager> = [
       openings: 0.8,
       dodge: 1.8,
       unmarked: 1.2
+    },
+    signature: {
+      upgrade: Upgrade.KeeperReach(),
+      target: aimedAt("King")
     },
     lines: {
       Greeting: "I hope you brought a plan. You won't get through mine.",
@@ -212,6 +252,7 @@ export const managers: ReadonlyArray<Manager> = [
     name: "Ivo Kestrel",
     shortName: "Kestrel",
     moniker: "The Storm",
+    club: "Kestrel Rangers",
     level: "Professional",
     crest: "IK",
     colour: "#4fd6ca",
@@ -230,6 +271,10 @@ export const managers: ReadonlyArray<Manager> = [
       shape: 0.65,
       threat: 1.05,
       dodge: 1.4
+    },
+    signature: {
+      upgrade: Upgrade.Tireless(),
+      target: aimedAt("Rook")
     },
     lines: {
       Greeting: "I hope your pieces can pass under pressure. They won't have long.",
@@ -252,6 +297,7 @@ export const managers: ReadonlyArray<Manager> = [
     name: "Cato Vale",
     shortName: "Vale",
     moniker: "The Firebrand",
+    club: "Vale Athletic",
     level: "Grandmaster",
     crest: "CV",
     colour: "#ff7d5c",
@@ -270,6 +316,10 @@ export const managers: ReadonlyArray<Manager> = [
       press: 1.5,
       upfield: 1.25,
       dodge: 1.5
+    },
+    signature: {
+      upgrade: Upgrade.Captain(),
+      target: aimedAt("Queen")
     },
     lines: {
       Greeting: "Let's make this a proper football match. Goals or nothing!",
@@ -292,6 +342,7 @@ export const managers: ReadonlyArray<Manager> = [
     name: "Sable Quill",
     shortName: "Quill",
     moniker: "The Trap",
+    club: "Quill & Co.",
     level: "Grandmaster",
     crest: "SQ",
     colour: "#f495b5",
@@ -310,6 +361,10 @@ export const managers: ReadonlyArray<Manager> = [
       shape: 1.25,
       unmarked: 1.2,
       upfield: 1.05
+    },
+    signature: {
+      upgrade: Upgrade.Ability({ ability: "SideStep" }),
+      target: aimedAt("Queen")
     },
     lines: {
       Greeting: "Do take your time choosing a move. I have already seen it.",
@@ -332,6 +387,7 @@ export const managers: ReadonlyArray<Manager> = [
     name: "Odile Vane",
     shortName: "Vane",
     moniker: "The Maestro",
+    club: "Vane Conservatory",
     level: "Grandmaster",
     crest: "OV",
     colour: "#ffcc3d",
@@ -351,6 +407,10 @@ export const managers: ReadonlyArray<Manager> = [
       cover: 1.08,
       dodge: 1.15,
       upfield: 1.02
+    },
+    signature: {
+      upgrade: Upgrade.ExtraOrder(),
+      target: noTarget
     },
     lines: {
       Greeting: "Sit down. Let's see how many moves you can see ahead.",
@@ -382,6 +442,108 @@ export const careerManagers: ReadonlyArray<ManagerId> = managers.map(
 
 export const careerManager = (round: number): ManagerId =>
   careerManagers[Math.min(Math.max(0, round), careerManagers.length - 1)]!
+
+/** The manager waiting in a given round of a run. The gauntlet order is fixed. */
+export const managerFor = (_seed: number, round: number): Manager =>
+  managerOf(careerManager(round))
+
+export interface RivalSetup {
+  readonly manager: Manager
+  readonly squad: ReadonlyArray<Piece>
+  readonly orders: number
+  /** Every upgrade still in play this round. */
+  readonly upgrades: ReadonlyArray<Upgrade>
+  /** The manager's signature move, when it survived scouting. */
+  readonly signature: Upgrade | null
+  /** What your scouting report took away this round. */
+  readonly neutralised: Upgrade | null
+}
+
+interface BuiltRival {
+  readonly squad: ReadonlyArray<Piece>
+  readonly orders: number
+  readonly upgrades: ReadonlyArray<Upgrade>
+  readonly signature: Upgrade | null
+  readonly neutralised: Upgrade | null
+}
+
+const buildRival = (
+  career: { readonly seed: number; readonly pace: Pace; readonly round: number },
+  side: Side,
+  manager: Manager,
+  dropLast: boolean
+): BuiltRival => {
+  const random = seededRandom(mixSeeds(career.seed, 0x0bb0, 0x51a7))
+  const fresh = emptyCareer({ seed: career.seed, pace: career.pace, side })
+  const steps: Array<{ readonly state: typeof fresh; readonly upgrade: Upgrade }> =
+    []
+  let state = fresh
+  const signature = career.round >= 1 ? manager.signature : null
+  if (signature !== null) {
+    const applied = applyUpgrade(
+      state,
+      signature.upgrade,
+      signature.target(state.squad)
+    )
+    state = {
+      ...state,
+      squad: applied.squad,
+      orders: applied.orders,
+      substitution: applied.substitution
+    }
+    steps.push({ state, upgrade: signature.upgrade })
+  }
+  const grown = growOpponent(
+    state,
+    career.round - (signature === null ? 0 : 1),
+    random
+  )
+  steps.push(...grown.steps)
+  const dropped = dropLast && steps.length > 0 ? steps.pop()! : undefined
+  const settled = steps.at(-1)?.state ?? fresh
+  const upgrades = steps.map(({ upgrade }) => upgrade)
+  return {
+    squad: settled.squad,
+    orders: settled.orders,
+    upgrades,
+    signature: signature !== null && upgrades[0] === signature.upgrade
+      ? signature.upgrade
+      : null,
+    neutralised: dropped?.upgrade ?? null
+  }
+}
+
+/**
+ * The opponent a career round actually faces: its manager, the manager's
+ * signature move, and one random upgrade for each earlier round cleared.
+ */
+export const rivalSetup = (
+  career: {
+    readonly seed: number
+    readonly pace: Pace
+    readonly round: number
+    readonly blocked?: boolean
+  },
+  side: Side = "Ebony"
+): RivalSetup => {
+  const manager = managerFor(career.seed, career.round)
+  const full = buildRival(career, side, manager, false)
+  const trimmed = career.blocked === true && full.upgrades.length > 0
+    ? buildRival(career, side, manager, true)
+    : null
+  return {
+    manager,
+    squad: (trimmed ?? full).squad,
+    orders: (trimmed ?? full).orders,
+    upgrades: (trimmed ?? full).upgrades,
+    signature: (trimmed ?? full).signature,
+    neutralised: trimmed?.neutralised ?? null
+  }
+}
+
+/** What other upgrades a rival brings beyond a signature move. */
+export const rivalExtras = (setup: RivalSetup): ReadonlyArray<Upgrade> =>
+  setup.signature === null ? setup.upgrades : setup.upgrades.slice(1)
 
 const sideOfShooter = (
   match: Match,

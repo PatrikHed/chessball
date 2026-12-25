@@ -136,9 +136,7 @@ button:disabled { cursor: default; }
 .rival-traits { display: grid; gap: 0.35rem; }
 .rival-trait-group { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem; }
 .rival-trait-label { margin-right: 0.1rem; font: 600 0.68rem var(--display); letter-spacing: 0.06em; text-transform: uppercase; color: var(--gold); }
-.rival-trait-label.is-edge { color: #ff9a8e; }
 .rival-tag { padding: 0.1rem 0.5rem; border-radius: 999px; background: #3b3a6b; box-shadow: inset 0 0 0 1px var(--line); font-size: 0.78rem; font-weight: 600; }
-.rival-tag.is-edge { background: #4a2e2b; box-shadow: inset 0 0 0 1px #7d473c; color: #ffd0c2; font-weight: 500; }
 .rivalry-line { display: flex; align-items: center; gap: 0.4rem; color: var(--haze); font-size: 0.85rem; }
 .rivalry-mark { flex: none; width: 1.05rem; height: 1.05rem; color: var(--gold); }
 .setup-problem { color: #ff9a8e; }

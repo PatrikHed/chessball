@@ -58,7 +58,6 @@ export interface Manager {
   readonly quote: string
   readonly report: string
   readonly strengths: ReadonlyArray<string>
-  readonly edge: string
   readonly style: Style
   readonly signature: Signature | null
   readonly lines: Record<RivalMoment, string>
@@ -83,7 +82,6 @@ export const managers: ReadonlyArray<Manager> = [
     report:
       "Greta packs her own half, clears her lines early and never overcommits. She will not score many, but she will not make it easy either.",
     strengths: ["Deep block", "Early clearances"],
-    edge: "Be patient. Move her pieces around and a gap will open.",
     style: {
       risk: 1.55,
       shape: 1.7,
@@ -126,8 +124,6 @@ export const managers: ReadonlyArray<Manager> = [
     report:
       "Pim shoots from anywhere and sends his pieces hunting after the ball. There is no patient build-up and no quiet moment: just quick passes, hard tackles and chances at both ends.",
     strengths: ["Shoots on sight", "Hunts the ball everywhere"],
-    edge:
-      "Don't let him drag you into a track meet. Keep your shape and take the chances his hustle leaves behind.",
     style: {
       threat: 1.85,
       openings: 1.25,
@@ -169,8 +165,6 @@ export const managers: ReadonlyArray<Manager> = [
     report:
       "Bastian sits deep, keeps his shape and lets you push pieces forward, then breaks at speed the moment he wins the ball. He concedes few chances and needs only a couple of passes to make one of his own.",
     strengths: ["Deep, compact block", "Fast, direct breaks"],
-    edge:
-      "Be patient and keep a piece at home. He struggles to break down a side that doesn't overcommit.",
     style: {
       cover: 2.1,
       shape: 1.3,
@@ -215,8 +209,6 @@ export const managers: ReadonlyArray<Manager> = [
     report:
       "Mirela sets two ranks of cover in front of goal and builds with patient, careful passing. She rarely gives the ball away, and her side grinds out chance after chance while staying tight at the back.",
     strengths: ["Two ranks of cover", "Patient, relentless build-up"],
-    edge:
-      "Strike early and directly before her block is set. Once she finds her rhythm, she is hard to knock off course.",
     style: {
       cover: 2.15,
       shape: 1.9,
@@ -260,8 +252,6 @@ export const managers: ReadonlyArray<Manager> = [
     report:
       "Ivo's pieces hunt the ball all over the pitch and turn every recovery into an attack. It's suffocating, until someone passes through the storm and finds open grass behind it.",
     strengths: ["Presses everywhere", "Fast, direct attacks"],
-    edge:
-      "Beat the press with two quick passes, then attack the space he leaves behind.",
     style: {
       press: 1.75,
       upfield: 1.12,
@@ -305,8 +295,6 @@ export const managers: ReadonlyArray<Manager> = [
     report:
       "Cato sends everyone haring forward and takes risks other managers wouldn't dream of. His side wins the ball high and attacks in a flash, leaving its keeper badly exposed. Matches against him are rarely dull.",
     strengths: ["Throws pieces forward", "Takes wild risks"],
-    edge:
-      "Ride out the storm, keep a piece at home and punish the gaps he leaves.",
     style: {
       threat: 1.15,
       openings: 0.85,
@@ -350,8 +338,6 @@ export const managers: ReadonlyArray<Manager> = [
     report:
       "Sable gives ground on purpose, closes the passing lanes and pounces the moment your shape slips. She is patient, precise and ruthless in transition.",
     strengths: ["Closes passing lanes", "Ruthless on the break"],
-    edge:
-      "Stay patient, keep possession and don't force the ball forward. She thrives on your mistakes.",
     style: {
       cover: 1.6,
       press: 1.25,
@@ -395,8 +381,6 @@ export const managers: ReadonlyArray<Manager> = [
     report:
       "Odile sees the whole turn before it begins. Her pieces hold perfect shape, probe for openings, and only take the chances that are truly there. There is no trick to beat her, only better chess.",
     strengths: ["Perfect shape", "Sees the whole turn"],
-    edge:
-      "Give her nothing cheap and take every half-chance. She rarely offers a second one.",
     style: {
       shape: 1.45,
       openings: 1.15,

@@ -22,10 +22,6 @@ export const RivalTraits = <M>(h: Html.H<M>, manager: Manager) =>
       ...manager.strengths.map((tag) =>
         h.span.class("rival-tag").children(tag)
       )
-    ),
-    h.div.class("rival-trait-group").children(
-      h.span.class("rival-trait-label", "is-edge").children("How to hurt them"),
-      h.span.class("rival-tag", "is-edge").children(manager.edge)
     )
   )
 

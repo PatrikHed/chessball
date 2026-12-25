@@ -408,7 +408,7 @@ test("a shot ends in a cheer, a groan or a thud, matching what happened", () => 
     })
     endings.set(model.action!.outcome, heard(cues))
   }
-  expect(endings.get("Scored")).toEqual(["Shot", "Net", "Cheer"])
+  expect(endings.get("Scored")).toEqual(["Shot", "Net", "Cheer", "Horn"])
   expect(endings.get("Missed")).toEqual(["Shot", "Groan"])
   expect(endings.get("Saved")).toEqual(["Shot", "Thud", "Groan"])
 })

@@ -36,6 +36,8 @@ export const GameProps = Schema.Struct({
   pace: Pace,
   seed: Schema.Number,
   muted: Schema.Boolean,
+  /** Matchday intro, goal show, lower thirds and crowd momentum. */
+  broadcast: Schema.optionalKey(Schema.Boolean),
   career: Schema.optionalKey(CareerProps),
   /** This player's place in an online match. */
   seat: Schema.optionalKey(Seat)
@@ -70,7 +72,9 @@ const LogEntry = Schema.Struct({
   minute: Schema.Number,
   side: Side,
   text: Schema.String,
-  tone: Schema.Literals(["plain", "clash", "goal", "whistle"])
+  tone: Schema.Literals(["plain", "clash", "goal", "whistle"]),
+  kicker: Schema.optionalKey(Schema.String),
+  piece: Schema.optionalKey(Schema.String)
 })
 export type LogEntry = typeof LogEntry.Type
 
@@ -168,6 +172,8 @@ export const GameModel = Schema.Struct({
   })),
   /** `null` when everyone plays on this screen. */
   online: Schema.NullOr(Online),
+  /** The matchday intro is up, before the first turn. */
+  intro: Schema.Boolean,
   showRules: Schema.Boolean,
   substituting: Schema.Boolean,
   substituteFirst: Schema.NullOr(Schema.String)
@@ -186,6 +192,7 @@ export const GameMessage = UiSchema.TaggedEnum({
   CancelledDrag: {},
   PressedArrow: { direction: Direction },
   PressedEscape: {},
+  StartedMatch: {},
   RequestedNextPiece: {},
   PickedAim: { aim: GameModel.fields.aim },
   PickedPenaltyDirection: { direction: PenaltyDirection },

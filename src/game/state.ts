@@ -28,6 +28,7 @@ const LOG_LENGTH = 40
 export const startGame = (options: {
   readonly seed: number
   readonly pace: Pace
+  readonly broadcast?: boolean
   readonly squad?: ReadonlyArray<Piece>
   readonly orders?: number
   readonly substitution?: boolean
@@ -57,6 +58,7 @@ export const startGame = (options: {
   action: null,
   kick: null,
   online: null,
+  intro: options.broadcast === true,
   showRules: false,
   substituting: false,
   substituteFirst: null

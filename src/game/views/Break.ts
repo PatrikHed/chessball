@@ -3,6 +3,7 @@ import { matchWinner } from "../../domain/Match.ts"
 import { pieceById } from "../../domain/Rules.ts"
 import { GameDef, GameMessage, type GameModel } from "../GameDef.ts"
 import { restarter } from "../../online/Protocol.ts"
+import { goalShow } from "./GoalShow.ts"
 import { onlineBreak, rematchActions } from "./Online.ts"
 import { penalties as penaltyScreen } from "./Penalties.ts"
 
@@ -14,6 +15,9 @@ export const matchBreak = GameDef.fragment((h, model: GameModel) => {
   const { score, status, penalties } = match
   if (status._tag === "Playing") return null
   if (status._tag === "Penalties") return penaltyScreen(h, model)
+  if (status._tag === "Scored" && h.props.broadcast === true) {
+    return goalShow(h, model)
+  }
   const career = h.props.career
   const winner = matchWinner(match)
   const kicksTaken = penalties.kicks.length > 0

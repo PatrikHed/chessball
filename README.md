@@ -10,6 +10,12 @@ Play against the computer at three levels, or against a friend, on one screen or
 online:
 **[chessball.rutdal.se](https://chessball.rutdal.se)**
 
+**Presentation: Broadcast** (the default) adds a matchday layer without changing
+the rules: a line-up intro before kick-off, live lower-thirds for tackles, saves
+and interceptions, a goal show with a replay board and confetti, a goal horn and
+a crowd momentum bar that swings with goals, saves, tackles, interceptions and
+dangerous attacks. Pick **Plain** for just the board and the commentary log.
+
 There is also a **career**: eight matches against rising opposition that gains
 one random upgrade for every stage you have cleared, drafting an upgrade after
 every win (with one draft reroll per run). Add an extra pawn or an
